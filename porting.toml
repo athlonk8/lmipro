@@ -30,6 +30,7 @@ findings = [
   "The SoC pin a6e7e36 is the first revision that carries native-smp-secondary.patch and native-smp-type-clusters.patch; the cluster-type properties in dts/lmipro.dts exist because the second patch derives processor sets from them.",
   "The ARM64 profile already selects ArmDTPlatform, ArmCpu, SoftwareAES and XnuPrelink and supplies kernel.archives, so the device file adds only DarwinBoot, the SoC pin and the board layers.",
   "The OS series ends with zzz-boot-progress.patch, whose bsd_init.c hunk anchors on the XNU_SHENG_PMGR block that sheng-platform-power.patch adds; the sm8250 feed at a6e7e36 carries only the two SMP patches. Without that block the kernel step fails before compiling (patch failed: bsd/kern/bsd_init.c:773). The board now applies sheng-platform-power.patch from device:patches/xnu/series-pmgr before the OS series, and lmipro-platform-pmgr.patch replaces the block with the lmipro PMGR and UFS handoff calls after it. Replayed on bsd/kern/bsd_init.c at d8b80295: the original order fails at 773, the new order applies.",
+  "ArmCpu 5f37026 references arm64_platform_sleep_hook (weak_import) from ArmCpu::start, and no patch of the OS 17 series defines it, so the static kernel link failed with Undefined symbols: _arm64_platform_sleep_hook (run 46374704005). The board series now ends with lmipro-platform-sleep-hook.patch, which defines the hook as NULL in osfmk/arm64/cpu.c without calling it; platform sleep stays off unless platform-sleep=1 is passed.",
 ]
 completion = [
   "unixnu status resolves the arch, SoC, OS and device layers without an error and reports the intended patch order and component sources.",
@@ -44,6 +45,7 @@ next_action = [
 ]
 evidence = [
   { kind = "host", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46370657552", command = "build-uefi: device_repo=athlonk8/lmipro, device_ref=main, skip_userdata=true, kernel step", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "firmware succeeded; kernel step failed before compiling: zzz-boot-progress.patch, patch failed: bsd/kern/bsd_init.c:773" },
+  { kind = "host", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46374704005", command = "build-uefi: device_repo=athlonk8/lmipro, device_ref=main, skip_userdata=true, kernel step", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "firmware succeeded; kernel step failed at the final link: Undefined symbols _arm64_platform_sleep_hook, referenced from ArmCpu::start in libArmCpu.a" },
 ]
 
 [[area]]
@@ -66,6 +68,7 @@ procedure = [
 findings = [
   "The public lmi overlay carries Platforms/Xiaomi/lmiPkg with lmi.dsc, lmi.fdf, MemoryMapLib and ConfigurationMapLib; board.toml uses that package name and its paths.",
   "The overlay's MemoryMapLib places UEFI FD at 0x9fc00000 (3 MiB) and Display Reserved at 0x9c000000 (36 MiB). uefi-lmipro now exists as that overlay and wires UniXNURamDiskDxe, UniXNUDxe, UniXNU and DarwinBoot before BdsDxe, but no firmware can build until Binaries/lmi is extracted.",
+  "board.toml changed only in [kernel] patch_series (commit 2d3575a); [firmware] is untouched.",
 ]
 completion = [
   "The firmware volume builds, enters UniXNU, publishes the framebuffer and preserves the documented reserved ranges.",
@@ -129,6 +132,7 @@ procedure = [
 findings = [
   "The memory node still has a zero size: the device tree compiles but the ADT describes no DRAM and the kernel would fail in arm_vm_init.",
   "The historical lmi map covers 0x80000000-0xa0000000 for the firmware and lists the four reserved regions now in the board DTS; it says nothing about the rest of the DRAM, so the bank size stays REQUIRED.",
+  "board.toml changed only in [kernel] patch_series (commit 2d3575a); the memory inputs are untouched.",
 ]
 completion = [
   "The enabled memory range equals the handset's usable DRAM, every reserved region is excluded, and the kernel reaches arm_vm_init with a real DRAM size.",
@@ -161,6 +165,7 @@ procedure = [
 findings = [
   "ShengUfs is the catalog storage component, but its board inputs in the catalog are sheng's (SM8550) and nothing about them has been verified on lmipro.",
   "Zero LBAs are deliberate: copying another phone's geometry would write the OS windows into the wrong range.",
+  "board.toml changed only in [kernel] patch_series (commit 2d3575a); [userdata] is untouched.",
 ]
 completion = [
   "SCSI capacity and GPT match the handset, the OS and SystemOS windows stay inside userdata, and the root volume mounts with launchd starting.",
@@ -366,6 +371,7 @@ procedure = [
 findings = [
   "size_mib 192 is the guide's template value, not this handset's boot partition; flashing an oversized volume fails at the bootloader.",
   "The macOS build workflow (run 40607908733) built this device at the pinned sources: the kernel link and prelink succeeded and reported kernel.macho sha256 7007ffec6383e02f63c4cdb07202371a92bcc125232aac80292389f30e7e0f3e. No payload or boot image was produced.",
+  "patches/xnu/series ends with lmipro-platform-sleep-hook.patch: it only defines arm64_platform_sleep_hook as NULL in osfmk/arm64/cpu.c so libArmCpu (5f37026) links; no sleep path calls it. The boot image format and the payload inputs are unchanged.",
 ]
 completion = [
   "Kernel and prelink succeed, the payload contains every declared input, and the boot image matches the bootloader format and size limit.",

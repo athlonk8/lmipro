@@ -1,0 +1,15 @@
+--- a/osfmk/arm64/cpu.c
++++ b/osfmk/arm64/cpu.c
+@@ -99,6 +99,12 @@
+ #else
+ extern void __attribute__((noreturn)) arm64_prepare_for_sleep(boolean_t deep_sleep);
+ #endif
++/*
++ * Platform sleep hook of the ArmCpu driver (boot-arg platform-sleep=1). A board patch
++ * that routes ml_arm_sleep through the driver provides it; this board has none, so the
++ * hook stays NULL and sleep keeps the XNU default.
++ */
++void (*arm64_platform_sleep_hook)(boolean_t boot_cpu) = NULL;
+ extern void arm64_force_wfi_clock_gate(void);
+ #if defined(APPLETYPHOON)
+ // <rdar://problem/15827409>
