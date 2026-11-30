@@ -1,18 +1,16 @@
-diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
-@@ -688,6 +688,13 @@
- 	bsd_init_kprintf("calling bsd_bufferinit\n");
+@@ -776,9 +776,11 @@
  	bsd_bufferinit();
  
-+#if defined(XNU_SHENG_PMGR) && XNU_SHENG_PMGR
+ #if defined(XNU_SHENG_PMGR) && XNU_SHENG_PMGR
+-	extern void sheng_pmgr_run(void);
 +	extern void lmipro_pmgr_run(void);
+ 	boot_progress_stage("original PMGR nub start");
+-	sheng_pmgr_run();
 +	lmipro_pmgr_run();
 +	extern void lmipro_ufs_handoff_probe(void);
 +	lmipro_ufs_handoff_probe();
-+#endif
-+
- 	/*
- 	 * Initialize the calendar.
- 	 */
-
+ 	boot_progress_stage("original PMGR nub returned");
+ #endif
+ 

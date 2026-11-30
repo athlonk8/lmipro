@@ -19,7 +19,11 @@ include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot"]
 [kernel]
 defconfig = "lmipro_defconfig"
 config_fragments = ["arch:configs/common.config", "soc:configs/sm8250.config", "os:configs/ipados.config"]
-patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "os:patches/xnu/series", "device:patches/xnu/series"]
+# The OS series ends with zzz-boot-progress.patch, whose bsd_init.c hunk anchors on the
+# XNU_SHENG_PMGR block that sheng-platform-power.patch adds. The sm8250 feed at a6e7e36
+# carries only the two SMP patches, so the board applies that patch from its own series
+# before the OS layer; device:patches/xnu/series then replaces the block with the lmipro calls.
+patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "device:patches/xnu/series-pmgr", "os:patches/xnu/series", "device:patches/xnu/series"]
 
 # The [kernel] archives list is intentionally absent: with it this board
 # builds a kernel whose payload step exits silently. Re-add it together

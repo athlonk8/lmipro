@@ -19,7 +19,7 @@ inputs = [
 configuration = [
   "board.toml: name lmipro, soc SM8250, soc_source sm8250, os_profile ipados-17.7.11-21H461, kit lmipro.",
   "Components: ArmDTPlatform, ArmCpu, SoftwareAES, XnuPrelink, DarwinBoot. The device list repeats the ARM64 profile entries because a device array replaces the inherited array.",
-  "kernel.config_fragments: arch:configs/common.config, soc:configs/sm8250.config, os:configs/ipados.config. patch_series: arch, soc, os and device layers in that order.",
+  "kernel.config_fragments: arch:configs/common.config, soc:configs/sm8250.config, os:configs/ipados.config. patch_series: arch, soc, device:patches/xnu/series-pmgr (sheng-platform-power), os and device:patches/xnu/series, in that order.",
 ]
 procedure = [
   "python unixnu defconfig lmipro_defconfig -D ../UniXNU-lmipro",
@@ -29,6 +29,7 @@ procedure = [
 findings = [
   "The SoC pin a6e7e36 is the first revision that carries native-smp-secondary.patch and native-smp-type-clusters.patch; the cluster-type properties in dts/lmipro.dts exist because the second patch derives processor sets from them.",
   "The ARM64 profile already selects ArmDTPlatform, ArmCpu, SoftwareAES and XnuPrelink and supplies kernel.archives, so the device file adds only DarwinBoot, the SoC pin and the board layers.",
+  "The OS series ends with zzz-boot-progress.patch, whose bsd_init.c hunk anchors on the XNU_SHENG_PMGR block that sheng-platform-power.patch adds; the sm8250 feed at a6e7e36 carries only the two SMP patches. Without that block the kernel step fails before compiling (patch failed: bsd/kern/bsd_init.c:773). The board now applies sheng-platform-power.patch from device:patches/xnu/series-pmgr before the OS series, and lmipro-platform-pmgr.patch replaces the block with the lmipro PMGR and UFS handoff calls after it. Replayed on bsd/kern/bsd_init.c at d8b80295: the original order fails at 773, the new order applies.",
 ]
 completion = [
   "unixnu status resolves the arch, SoC, OS and device layers without an error and reports the intended patch order and component sources.",
@@ -41,7 +42,9 @@ limits = [
 next_action = [
   "Run defconfig, fetch and status on a host with GitHub access, commit the generated unixnu.lock, then read the handset device tree to fill dts/lmipro.dts.",
 ]
-evidence = []
+evidence = [
+  { kind = "host", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46370657552", command = "build-uefi: device_repo=athlonk8/lmipro, device_ref=main, skip_userdata=true, kernel step", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "firmware succeeded; kernel step failed before compiling: zzz-boot-progress.patch, patch failed: bsd/kern/bsd_init.c:773" },
+]
 
 [[area]]
 id = "firmware"

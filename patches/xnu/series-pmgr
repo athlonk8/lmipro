@@ -1,0 +1,5 @@
+# Applied before the OS series. Every OS profile ends with zzz-boot-progress.patch,
+# whose bsd_init.c hunk expects the XNU_SHENG_PMGR block this patch adds; the sm8250
+# feed (a6e7e36) provides only the two SMP patches, so the board supplies it here.
+# The path is relative to the ARM64 profile root, like the OS series' own reference.
+arch:../../../patches/xnu/sheng-platform-power.patch
