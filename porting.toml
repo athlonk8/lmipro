@@ -4,7 +4,7 @@ schema_version = 1
 name = "lmipro"
 soc = "SM8250"
 os_profile = "ipados-17.7.11-21H461"
-summary = "Xiaomi Redmi K30 Pro / K30 Pro Zoom Edition (lmi / lmipro, SM8250). Structure and shared support are in place; no hardware input has been read from the handset and no image has been built."
+summary = "Xiaomi Redmi K30 Pro / K30 Pro Zoom Edition (lmi / lmipro, SM8250). Structure and shared support are in place, and a firmware volume and a boot image with a payload build on GitHub runners; no hardware input has been read from the handset and nothing has been booted on hardware."
 
 [[area]]
 id = "configuration"
@@ -372,6 +372,7 @@ findings = [
   "size_mib 192 is the guide's template value, not this handset's boot partition; flashing an oversized volume fails at the bootloader.",
   "The macOS build workflow (run 40607908733) built this device at the pinned sources: the kernel link and prelink succeeded and reported kernel.macho sha256 7007ffec6383e02f63c4cdb07202371a92bcc125232aac80292389f30e7e0f3e. No payload or boot image was produced.",
   "patches/xnu/series ends with lmipro-platform-sleep-hook.patch: it only defines arm64_platform_sleep_hook as NULL in osfmk/arm64/cpu.c so libArmCpu (5f37026) links; no sleep path calls it. The boot image format and the payload inputs are unchanged.",
+  "build-uefi run 46385436579 produced the first boot image with a payload for this board (see evidence). The platform seed is the 0x8011 placeholder, there is no Data seed, and the DRAM size in dts/lmipro.dts is still zero, so the xnu entry is not expected to boot until the handset memory is read.",
 ]
 completion = [
   "Kernel and prelink succeed, the payload contains every declared input, and the boot image matches the bootloader format and size limit.",
@@ -384,6 +385,7 @@ next_action = [
 ]
 evidence = [
   { kind = "host", reference = "https://github.com/yang232138/UniXNU/actions/runs/40607908733", command = "macOS build: device_repository=yang232138/lmipro, device_ref=main, defconfig=lmipro_defconfig, steps=kernel", revision = "1823680bc66ed1844b3473d8cec227b6a8a5ca45", result = "kernel step succeeded; prelink reported kernel.macho sha256 7007ffec6383e02f63c4cdb07202371a92bcc125232aac80292389f30e7e0f3e" },
+  { kind = "host", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "build-uefi: device_repo=athlonk8/lmipro@5289cdf, unixnu_repo=yang232138/UniXNU@8542980d, mu_commit=e51cd877, skip_userdata=true, unique_chip_id=0x8011 (placeholder)", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "SILICIUM_UEFI.fd sha256 62ff50a1cb931b42a60b2ef69b1d6d161cbffdabd3e8e191c92981ddfa575ca7; kernel.macho sha256 56e05145ce59de5acdaab9012a208c59dc0a936c7a11191a4f2366e890d95264; payload.img 86 MiB sha256 59b6fafcd80932f6861f3da10d75af9d630894b32fc8a23544aa354170c65e1a; boot.img with payload sha256 1e2cb32540d1e2412e9ea035c52e93c490f3f18a2179eac16f4cfe4a541c82d0 (header v1, empty ramdisk, dtb bb52bbbf); no Data seed; hardware_tested false" },
 ]
 
 [[area]]
