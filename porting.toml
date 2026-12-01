@@ -4,7 +4,7 @@ schema_version = 1
 name = "lmipro"
 soc = "SM8250"
 os_profile = "ipados-17.7.11-21H461"
-summary = "Xiaomi Redmi K30 Pro / K30 Pro Zoom Edition (lmi / lmipro, SM8250). Structure and shared support are in place, and a firmware volume and a boot image with a payload build on GitHub runners; no hardware input has been read from the handset and nothing has been booted on hardware."
+summary = "Xiaomi Redmi K30 Pro / K30 Pro Zoom Edition (lmi / lmipro, SM8250). Structure and shared support are in place, and a firmware volume and a boot image with a payload build on GitHub runners. A locked 8 GB / 256 GB lmi handset has been read through adb and fastboot without root; its DRAM range is still unread and nothing has been booted on hardware."
 
 [[area]]
 id = "configuration"
@@ -31,6 +31,7 @@ findings = [
   "The ARM64 profile already selects ArmDTPlatform, ArmCpu, SoftwareAES and XnuPrelink and supplies kernel.archives, so the device file adds only DarwinBoot, the SoC pin and the board layers.",
   "The OS series ends with zzz-boot-progress.patch, whose bsd_init.c hunk anchors on the XNU_SHENG_PMGR block that sheng-platform-power.patch adds; the sm8250 feed at a6e7e36 carries only the two SMP patches. Without that block the kernel step fails before compiling (patch failed: bsd/kern/bsd_init.c:773). The board now applies sheng-platform-power.patch from device:patches/xnu/series-pmgr before the OS series, and lmipro-platform-pmgr.patch replaces the block with the lmipro PMGR and UFS handoff calls after it. Replayed on bsd/kern/bsd_init.c at d8b80295: the original order fails at 773, the new order applies.",
   "ArmCpu 5f37026 references arm64_platform_sleep_hook (weak_import) from ArmCpu::start, and no patch of the OS 17 series defines it, so the static kernel link failed with Undefined symbols: _arm64_platform_sleep_hook (run 46374704005). The board series now ends with lmipro-platform-sleep-hook.patch, which defines the hook as NULL in osfmk/arm64/cpu.c without calling it; platform sleep stays off unless platform-sleep=1 is passed.",
+  "A first handset was read without root (adb shell and fastboot getvar; V14.0.4.0.SJKCNXM, Android 12, kernel 4.19.157): ro.product.device lmi on kona, single slot (ro.boot.slot_suffix empty), fastboot variant SM8 UFS. Its bootloader is locked (unlocked: no, secure: yes, verifiedbootstate green) and it has no su, so /proc/device-tree/*/reg, /proc/partitions and the start and size files under /sys/class/block are Permission denied.",
 ]
 completion = [
   "unixnu status resolves the arch, SoC, OS and device layers without an error and reports the intended patch order and component sources.",
@@ -46,6 +47,7 @@ next_action = [
 evidence = [
   { kind = "host", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46370657552", command = "build-uefi: device_repo=athlonk8/lmipro, device_ref=main, skip_userdata=true, kernel step", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "firmware succeeded; kernel step failed before compiling: zzz-boot-progress.patch, patch failed: bsd/kern/bsd_init.c:773" },
   { kind = "host", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46374704005", command = "build-uefi: device_repo=athlonk8/lmipro, device_ref=main, skip_userdata=true, kernel step", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "firmware succeeded; kernel step failed at the final link: Undefined symbols _arm64_platform_sleep_hook, referenced from ArmCpu::start in libArmCpu.a" },
+  { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "adb shell getprop; adb shell su -c id; fastboot getvar product unlocked secure variant partition-size:boot", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "lmi, SM8 UFS, unlocked no, secure yes; su not found; partition-size:boot 0x8000000" },
 ]
 
 [[area]]
@@ -69,6 +71,7 @@ findings = [
   "The public lmi overlay carries Platforms/Xiaomi/lmiPkg with lmi.dsc, lmi.fdf, MemoryMapLib and ConfigurationMapLib; board.toml uses that package name and its paths.",
   "The overlay's MemoryMapLib places UEFI FD at 0x9fc00000 (3 MiB) and Display Reserved at 0x9c000000 (36 MiB). uefi-lmipro now exists as that overlay and wires UniXNURamDiskDxe, UniXNUDxe, UniXNU and DarwinBoot before BdsDxe, but no firmware can build until Binaries/lmi is extracted.",
   "board.toml changed only in [kernel] patch_series (commit 2d3575a); [firmware] is untouched.",
+  "The [userdata] comment change in board.toml leaves [firmware] untouched.",
 ]
 completion = [
   "The firmware volume builds, enters UniXNU, publishes the framebuffer and preserves the documented reserved ranges.",
@@ -101,6 +104,7 @@ procedure = [
 findings = [
   "Without a cluster type the SoC topology patch maps a P core to cluster index one while MAX_CPU_CLUSTERS was one, and the parser writes past cluster_phys_to_logical on the stack.",
   "native-smp-secondary.patch is required because the reset vector otherwise masks MPIDR with 0xFF, which selects Aff0 = 0 for every kona core and hands every secondary the boot CPU's reset data.",
+  "Read on the handset without root: /proc/cpuinfo reports cpu0-3 as Qualcomm 0x805 (Kryo 585 Silver) and cpu4-7 as ARM 0xd0d (Cortex-A77), which matches the cluster-type properties in dts/lmipro.dts.",
 ]
 completion = [
   "All eight CPUs reach their entry checkpoint, the timer runs on each CPU, and IPIs reach the secondary cores.",
@@ -133,6 +137,7 @@ findings = [
   "The memory node still has a zero size: the device tree compiles but the ADT describes no DRAM and the kernel would fail in arm_vm_init.",
   "The historical lmi map covers 0x80000000-0xa0000000 for the firmware and lists the four reserved regions now in the board DTS; it says nothing about the rest of the DRAM, so the bank size stays REQUIRED.",
   "board.toml changed only in [kernel] patch_series (commit 2d3575a); the memory inputs are untouched.",
+  "The handset is the 8 GB variant (fastboot variant SM8; /proc/meminfo MemTotal 7795796 kB). The live reserved-memory node names carry the addresses the board DTS uses, among them smem_region@80900000, removed_region@80b00000 and cont_splash_region@9c000000, but their reg values and memory/reg are Permission denied without root, so the DRAM bank size stays REQUIRED.",
 ]
 completion = [
   "The enabled memory range equals the handset's usable DRAM, every reserved region is excluded, and the kernel reaches arm_vm_init with a real DRAM size.",
@@ -143,7 +148,9 @@ limits = [
 next_action = [
   "Record /memory and /reserved-memory from the handset's live device tree, then confirm or correct the four reserved regions.",
 ]
-evidence = []
+evidence = [
+  { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "adb shell head -3 /proc/meminfo; adb shell ls /sys/firmware/devicetree/base/reserved-memory; adb shell od -An -tx1 -v /proc/device-tree/memory/reg", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "MemTotal 7795796 kB; reserved-memory children listed by name (39 entries); memory/reg Permission denied" },
+]
 
 [[area]]
 id = "storage"
@@ -166,6 +173,8 @@ findings = [
   "ShengUfs is the catalog storage component, but its board inputs in the catalog are sheng's (SM8550) and nothing about them has been verified on lmipro.",
   "Zero LBAs are deliberate: copying another phone's geometry would write the OS windows into the wrong range.",
   "board.toml changed only in [kernel] patch_series (commit 2d3575a); [userdata] is untouched.",
+  "On the 256 GB handset /data holds 237164508 KiB (226 GiB) and fastboot reports partition-size:userdata 0x388B7FB000, which equals (last_lba - first_lba + 1) * lba_bytes of the current [userdata] values: the length of the geometry matches this handset to the sector. first_lba has not been read from the GPT (/sys/class/block/sda34/start is Permission denied without root). by-name on this handset: userdata = sda34, super = sda32, recovery = sda28, boot = sde50, dtbo = sde47, vbmeta = sde16, xbl_4 = sdb1, xbl_config_4 = sdb3.",
+  "The [userdata] comment in board.toml now states what was verified; the values are unchanged.",
 ]
 completion = [
   "SCSI capacity and GPT match the handset, the OS and SystemOS windows stay inside userdata, and the root volume mounts with launchd starting.",
@@ -176,7 +185,9 @@ limits = [
 next_action = [
   "Read the GPT and record userdata and boot sizes before selecting a storage implementation.",
 ]
-evidence = []
+evidence = [
+  { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "adb shell df -k /data; adb shell readlink -f /dev/block/bootdevice/by-name/userdata; fastboot getvar partition-size:userdata", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "237164508 KiB on /dev/block/dm-10; userdata = /dev/block/sda34; partition-size:userdata 0x388B7FB000" },
+]
 
 [[area]]
 id = "display"
@@ -195,6 +206,7 @@ procedure = [
 ]
 findings = [
   "The framebuffer base is the only display fact recorded; the resolution and stride reported by GOP still have to be captured.",
+  "Read on the handset without root: wm size 1080x2400 at density 440 with a 60 Hz refresh rate, the panel geometry recorded in the README.",
 ]
 completion = [
   "A known frame appears with the correct geometry and colors, then userland presents and the backlight is controlled.",
@@ -373,6 +385,7 @@ findings = [
   "The macOS build workflow (run 40607908733) built this device at the pinned sources: the kernel link and prelink succeeded and reported kernel.macho sha256 7007ffec6383e02f63c4cdb07202371a92bcc125232aac80292389f30e7e0f3e. No payload or boot image was produced.",
   "patches/xnu/series ends with lmipro-platform-sleep-hook.patch: it only defines arm64_platform_sleep_hook as NULL in osfmk/arm64/cpu.c so libArmCpu (5f37026) links; no sleep path calls it. The boot image format and the payload inputs are unchanged.",
   "build-uefi run 46385436579 produced the first boot image with a payload for this board (see evidence). The platform seed is the 0x8011 placeholder, there is no Data seed, and the DRAM size in dts/lmipro.dts is still zero, so the xnu entry is not expected to boot until the handset memory is read.",
+  "fastboot on the handset reports partition-size:boot 0x8000000 (128 MiB), which supports size_mib 86. fastboot boot of the firmware-only image is refused while the bootloader is locked (image sent OKAY, then Booting FAILED: Boot Command is not allowed in Lock State), so the handset has to be unlocked before any temporary boot.",
 ]
 completion = [
   "Kernel and prelink succeed, the payload contains every declared input, and the boot image matches the bootloader format and size limit.",
@@ -386,6 +399,7 @@ next_action = [
 evidence = [
   { kind = "host", reference = "https://github.com/yang232138/UniXNU/actions/runs/40607908733", command = "macOS build: device_repository=yang232138/lmipro, device_ref=main, defconfig=lmipro_defconfig, steps=kernel", revision = "1823680bc66ed1844b3473d8cec227b6a8a5ca45", result = "kernel step succeeded; prelink reported kernel.macho sha256 7007ffec6383e02f63c4cdb07202371a92bcc125232aac80292389f30e7e0f3e" },
   { kind = "host", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "build-uefi: device_repo=athlonk8/lmipro@5289cdf, unixnu_repo=yang232138/UniXNU@8542980d, mu_commit=e51cd877, skip_userdata=true, unique_chip_id=0x8011 (placeholder)", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "SILICIUM_UEFI.fd sha256 62ff50a1cb931b42a60b2ef69b1d6d161cbffdabd3e8e191c92981ddfa575ca7; kernel.macho sha256 56e05145ce59de5acdaab9012a208c59dc0a936c7a11191a4f2366e890d95264; payload.img 86 MiB sha256 59b6fafcd80932f6861f3da10d75af9d630894b32fc8a23544aa354170c65e1a; boot.img with payload sha256 1e2cb32540d1e2412e9ea035c52e93c490f3f18a2179eac16f4cfe4a541c82d0 (header v1, empty ramdisk, dtb bb52bbbf); no Data seed; hardware_tested false" },
+  { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "fastboot boot boot-firmware-only-run46385436579.img (sha256 e55b4418ceb3e5e3dca57a44854470a1a030e7f1ae5aaefb5dcb6dff5571612e)", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "Sending OKAY; Booting FAILED (remote: Boot Command is not allowed in Lock State); the handset stayed in fastboot, nothing written" },
 ]
 
 [[area]]
