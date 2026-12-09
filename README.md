@@ -15,13 +15,14 @@ Device repository for the Xiaomi Redmi K30 Pro / K30 Pro Zoom Edition
 Structure plus green cloud builds. `board.toml`, the SoC pin, the board device tree
 and the defconfig are in place, and `build-uefi` in `uefi-lmi` builds the firmware
 volume and a boot image with a payload. On an unlocked, unrooted handset the images of
-two runs were accepted by `fastboot boot`. The second payload image (8 GiB DRAM
+three runs were accepted by `fastboot boot`. The second payload image (8 GiB DRAM
 declared, entry probe installed) ran XNU from its entry to `bsd_init`, where the
-unchanged AMFI stopped it with `AMFI: No PMGR?`. The board now builds the original
-PMGR stand-in that answers that stop (`CONFIG_XNU_SHENG_PMGR`, boot-arg
-`sheng-pmgr=2`); its image has not been booted yet. The DRAM range in `dts/lmipro.dts`
-is declared from inference, not read from the handset; the userdata geometry is still
-unread. `porting.toml` carries the per-area record.
+unchanged AMFI stopped it with `AMFI: No PMGR?`. The third adds the original PMGR
+stand-in (`CONFIG_XNU_SHENG_PMGR`, boot-arg `sheng-pmgr=2`): AMFI passed and the
+kernel went on to the root device wait, where iOS panics with
+`Failed to mount root device`, because the board has no storage driver yet. The DRAM
+range in `dts/lmipro.dts` is declared from inference, not read from the handset; the
+userdata geometry is still unread. `porting.toml` carries the per-area record.
 
 ## Inputs
 
