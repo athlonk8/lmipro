@@ -80,6 +80,12 @@
 // sets from this property, and its topology parser needs it on every enabled CPU:
 // without a cluster type all cores land in one cluster and the Edge scheduler has
 // nothing to migrate between.
+// Storage: the UFS host controller and its PHY are disabled in sm8250.dtsi. The board
+// enables them for the ShengUfs driver, which matches the qcom,sm8250-ufshc identity and
+// addresses both windows by physical address.
+&ufs { status = "okay"; };
+&ufsphy { status = "okay"; };
+
 &cpu0 { unixnu,cluster-type = "E"; };
 &cpu1 { unixnu,cluster-type = "E"; };
 &cpu2 { unixnu,cluster-type = "E"; };

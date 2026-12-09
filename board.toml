@@ -14,7 +14,9 @@ kit = "lmipro"
 # repeated here and DarwinBoot, which the firmware volume carries, is added.
 # Storage, display, input, GPU and Wi-Fi components are selected only when their
 # board inputs and evidence exist; see porting.toml.
-include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot"]
+# ShengUfs brings the UFS driver; VirtioMmioBlock and VerifiedRoot come with it as
+# dependencies.
+include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "ShengUfs"]
 
 [kernel]
 defconfig = "lmipro_defconfig"
@@ -37,7 +39,14 @@ archives = [
   "component:ArmDTPlatform",
   "component:ArmCpu",
   "component:SoftwareAES",
+  "component:ShengUfs",
   "build-software-aes-bindings.py",
+  # The component recipe compiles the driver with its block device classes, which import
+  # IOStorageFamily symbols that nothing exports and a key and crypto table that only the
+  # owner root archive defines. This step replays the recipe's own command with
+  # -DNATIVE_UFS_PROBE_ONLY=1, so the kernel carries the driver's probes and cannot
+  # publish a root device.
+  "build-lmipro-sheng-ufs.py",
   "build-mockfs-fixture.py",
   "build-libpthread-kernel.py",
   "build-lmipro-platform-power.py",
@@ -121,7 +130,18 @@ title = "Redmi K30 Pro"
 # controller and the SMMU registers of streams 0x0e0 and 0x4e0, writes nothing,
 # and panics with the readings before IOKit starts. Its reading of 2026-12-09 is
 # in porting.toml (storage area).
-kernel_args = ["-v", "serial=3", "boot-progress=2", "sheng-pmgr=2"]
+#
+# native-ufs-stream=0xe0 names the first of the two streams SM8250 routes the UFS host
+# through; the other is 0x4e0. Only one is passed: with two the driver requires the
+# bootloader to have left a bypass context for both, and the observation of 2026-12-09
+# found no mapping for either. With one, the driver gives the stream a pass-through
+# context of its own.
+# native-ufs-probe=10 is the driver's check before anything is flashed: it takes the
+# controller over, reads the capacity, the GPT of LUN 0 and the first blocks of the
+# userdata partition, and panics with the userdata first and last LBA. It issues no
+# write to the storage. It does change controller and SMMU registers, which last for
+# this boot only.
+kernel_args = ["-v", "serial=3", "boot-progress=2", "sheng-pmgr=2", "native-ufs-stream=0xe0", "native-ufs-probe=10"]
 # XNU reads its DRAM range from /chosen/dram-size, which the generator derives
 # from the /memory node of dts/lmipro.dts and refuses to see disagree with this.
 dram_size = "0x200000000"

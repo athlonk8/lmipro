@@ -11,7 +11,12 @@
 #
 # No board driver is settled yet. Each entry below turns on only when its component
 # is selected in board.toml and its hardware input exists (see porting.toml).
-# CONFIG_XNU_NATIVE_UFS is not set
+# The UFS host controller the bootloader leaves clocked and enabled, taken over by the
+# ShengUfs driver (the NativeUfs-alioth fork pinned in feeds.toml). scripts/
+# build-lmipro-sheng-ufs.py recompiles that driver as a probe-only transport, so it
+# publishes no media whatever the kernel arguments say; native-ufs-probe selects one of
+# its probes and reports it as a panic text.
+CONFIG_XNU_NATIVE_UFS=y
 # CONFIG_XNU_NATIVE_ADRENO is not set
 
 CONFIG_XNU_DT_PANIC_REGION=y

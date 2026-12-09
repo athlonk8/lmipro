@@ -8,3 +8,12 @@ name = "sm8250"
 kind = "soc"
 git = "https://github.com/FFT-infra/UniXNU-sm8250-common"
 commit = "a6e7e36caab58f5b9a5625dbdb8da2bf290fa5cc"
+
+# The UFS driver fork that carries the alioth SM8250 transport configuration: it accepts the
+# qcom,sm8250-ufshc identity, reuses or builds the pass-through mapping of the UFS streams, and
+# reports its probes as a panic text, which is the only reader this handset has.
+[[source]]
+name = "ShengUfs"
+kind = "driver"
+git = "https://github.com/FFT-infra/NativeUfs-alioth"
+commit = "d6bd207347cb9c870452ff7d2e6ae488b9b13feb"
