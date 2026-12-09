@@ -7,9 +7,9 @@
 // arch/arm64/boot/dts/qcom/sm8250.dtsi in Linux 6.6.
 //
 // Board memory, reserved regions, panel and peripheral wiring belong in this
-// file and are read from the handset's own live device tree. The zero ranges
-// below are the template placeholders the porting guide prescribes; they are not
-// hardware observations and the image cannot boot until they carry real values.
+// file and are read from the handset's own live device tree. The DRAM range
+// below is an inference until the handset's tree can be read (see the memory
+// node); the reserved regions are the vendor map, not a measurement.
 
 /dts-v1/;
 /include/ "sm8250.dtsi"
@@ -21,9 +21,17 @@
     // REQUIRED: base and size of the first DRAM bank, from /memory in the
     // handset's live device tree. The ADT handoff describes one contiguous range;
     // additional banks stay disabled until it can describe them.
+    //
+    // 8 GiB from 0x80000000. XNU takes /chosen/dram-base and dram-size from this
+    // node through the generator and walks the whole range for its boot page
+    // tables, so the template's zero size cannot boot: the first image built
+    // with it handed off with dram-size 0. The value is an inference, not a
+    // reading of this handset: adb without root cannot open memory/reg. It rests
+    // on MemTotal 7795796 kB and on the alioth record, an SM8250 board with the
+    // same 8 GiB whose live tree has 0x80000000 + 0x200000000.
     memory@80000000 {
         device_type = "memory";
-        reg = <0x0 0x80000000 0x0 0x0>;
+        reg = <0x0 0x80000000 0x2 0x0>;
     };
 
     reserved-memory {

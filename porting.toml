@@ -4,7 +4,7 @@ schema_version = 1
 name = "lmipro"
 soc = "SM8250"
 os_profile = "ipados-17.7.11-21H461"
-summary = "Xiaomi Redmi K30 Pro / K30 Pro Zoom Edition (lmi / lmipro, SM8250). Structure and shared support are in place, and a firmware volume and a boot image with a payload build on GitHub runners. A locked 8 GB / 256 GB lmi handset has been read through adb and fastboot without root; its DRAM range is still unread and nothing has been booted on hardware."
+summary = "Xiaomi Redmi K30 Pro / K30 Pro Zoom Edition (lmi / lmipro, SM8250). Structure and shared support are in place, and a firmware volume and a boot image with a payload build on GitHub runners. An 8 GB / 256 GB lmi handset, unlocked and without root, accepted both images for a temporary boot; the payload image reached the loader hand-off (a green band on the panel) and nothing further was visible, with no entry probe in that image. Its DRAM range is inferred from a sibling board, not read."
 
 [[area]]
 id = "configuration"
@@ -32,22 +32,24 @@ findings = [
   "The OS series ends with zzz-boot-progress.patch, whose bsd_init.c hunk anchors on the XNU_SHENG_PMGR block that sheng-platform-power.patch adds; the sm8250 feed at a6e7e36 carries only the two SMP patches. Without that block the kernel step fails before compiling (patch failed: bsd/kern/bsd_init.c:773). The board now applies sheng-platform-power.patch from device:patches/xnu/series-pmgr before the OS series, and lmipro-platform-pmgr.patch replaces the block with the lmipro PMGR and UFS handoff calls after it. Replayed on bsd/kern/bsd_init.c at d8b80295: the original order fails at 773, the new order applies.",
   "ArmCpu 5f37026 references arm64_platform_sleep_hook (weak_import) from ArmCpu::start, and no patch of the OS 17 series defines it, so the static kernel link failed with Undefined symbols: _arm64_platform_sleep_hook (run 46374704005). The board series now ends with lmipro-platform-sleep-hook.patch, which defines the hook as NULL in osfmk/arm64/cpu.c without calling it; platform sleep stays off unless platform-sleep=1 is passed.",
   "A first handset was read without root (adb shell and fastboot getvar; V14.0.4.0.SJKCNXM, Android 12, kernel 4.19.157): ro.product.device lmi on kona, single slot (ro.boot.slot_suffix empty), fastboot variant SM8 UFS. Its bootloader is locked (unlocked: no, secure: yes, verifiedbootstate green) and it has no su, so /proc/device-tree/*/reg, /proc/partitions and the start and size files under /sys/class/block are Permission denied.",
+  "dts/lmipro.dts and board.toml changed after the first handset boots: the /memory node now declares 8 GiB from 0x80000000, [payload] carries dram_size and panic_screen = true, and [payload.adt] carries owned_memory_size. No CPU, timer, interrupt or peripheral node of the tree changed.",
 ]
 completion = [
   "unixnu status resolves the arch, SoC, OS and device layers without an error and reports the intended patch order and component sources.",
   "unixnu.lock pins every source and the porting-record checker accepts this file.",
 ]
 limits = [
-  "No hardware input has been read from the handset; the device tree still carries zero memory ranges.",
+  "The handset's live device tree is still unread: the DRAM range in dts/lmipro.dts is inferred from MemTotal and the alioth record, not read.",
   "The sources have not been fetched in this environment, so unixnu.lock does not exist yet and status cannot run here.",
 ]
 next_action = [
-  "Run defconfig, fetch and status on a host with GitHub access, commit the generated unixnu.lock, then read the handset device tree to fill dts/lmipro.dts.",
+  "Read the handset's live device tree (root or a recovery) and confirm the 8 GiB range; boot the image with the entry probe and record what the panel shows.",
 ]
 evidence = [
   { kind = "host", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46370657552", command = "build-uefi: device_repo=athlonk8/lmipro, device_ref=main, skip_userdata=true, kernel step", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "firmware succeeded; kernel step failed before compiling: zzz-boot-progress.patch, patch failed: bsd/kern/bsd_init.c:773" },
   { kind = "host", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46374704005", command = "build-uefi: device_repo=athlonk8/lmipro, device_ref=main, skip_userdata=true, kernel step", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "firmware succeeded; kernel step failed at the final link: Undefined symbols _arm64_platform_sleep_hook, referenced from ArmCpu::start in libArmCpu.a" },
   { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "adb shell getprop; adb shell su -c id; fastboot getvar product unlocked secure variant partition-size:boot", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "lmi, SM8 UFS, unlocked no, secure yes; su not found; partition-size:boot 0x8000000" },
+  { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "unlocked handset: fastboot boot boot-firmware-only-run46385436579.img, then fastboot boot boot-payload-run46385436579.img; ioreg -p IOUSB, fastboot devices, adb devices", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "2026-12-08: both accepted (Sending OKAY, Booting OKAY); the fastboot device left USB 6 s later and no USB or adb device followed. Firmware-only (e55b4418...): the panel showed the off-mode charging picture when first looked at and was not watched before that. Payload (1e2cb325..., dram-size 0, no entry probe): a green band across the top 1/16 with two firmware log lines under it, unchanged for minutes; nothing written" },
 ]
 
 [[area]]
@@ -72,18 +74,22 @@ findings = [
   "The overlay's MemoryMapLib places UEFI FD at 0x9fc00000 (3 MiB) and Display Reserved at 0x9c000000 (36 MiB). uefi-lmipro now exists as that overlay and wires UniXNURamDiskDxe, UniXNUDxe, UniXNU and DarwinBoot before BdsDxe, but no firmware can build until Binaries/lmi is extracted.",
   "board.toml changed only in [kernel] patch_series (commit 2d3575a); [firmware] is untouched.",
   "The [userdata] comment change in board.toml leaves [firmware] untouched.",
+  "On the unlocked handset (fastboot getvar: unlocked yes, product lmi) ABL accepts both images of run 46385436579: Sending and Booting OKAY, and the fastboot device leaves the bus six seconds later. The firmware-only image was not watched while it ran; the panel showed the off-mode charging picture when first looked at, so what it drew is unknown. The payload image left the green band DarwinEnter paints across the top 1/16 after ExitBootServices, the last two firmware log lines under it (SecurityLock::LockType: SOFTWARE_LOCK, App Log Flush : 0 ms) and nothing else for minutes, and nothing re-enumerated on USB. Nothing was written to a partition.",
+  "athlonk8/uefi-lmi scripts/adapt.py now makes DarwinBoot draw the hand-off facts (entry address, flushed range, exception level, SCTLR_EL1, TCR_EL1, video) in its own large type a quarter of the way down the panel, below the loader band and the two probe bands. build-uefi applies it after the fetch, because the build tree links the DarwinBoot submodule. The replacement was replayed on DarwinBoot 5243c68e and the inserted lines type-check in a stub harness; it has not been built or run yet.",
 ]
 completion = [
   "The firmware volume builds, enters UniXNU, publishes the framebuffer and preserves the documented reserved ranges.",
   "The UniXNU menu and DarwinBoot handoff work on the handset with the firmware log exporter enabled.",
 ]
 limits = [
-  "No Binaries/lmi and no DSC build; the firmware volume has not been produced.",
+  "No firmware log can be exported yet, and the hand-off lines of the firmware log lie under the loader's green band, so the first boot gave no hand-off address or register values.",
 ]
 next_action = [
   "Extract Binaries/lmi from the handset XBL (docs/firmware-inputs.md in uefi-lmipro), then build the firmware and record the FD size and load address.",
 ]
-evidence = []
+evidence = [
+  { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "unlocked handset: fastboot boot boot-firmware-only-run46385436579.img, then fastboot boot boot-payload-run46385436579.img; ioreg -p IOUSB, fastboot devices, adb devices", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "2026-12-08: both accepted (Sending OKAY, Booting OKAY); the fastboot device left USB 6 s later and no USB or adb device followed. Firmware-only (e55b4418...): the panel showed the off-mode charging picture when first looked at and was not watched before that. Payload (1e2cb325..., dram-size 0, no entry probe): a green band across the top 1/16 with two firmware log lines under it, unchanged for minutes; nothing written" },
+]
 
 [[area]]
 id = "cpu"
@@ -105,6 +111,7 @@ findings = [
   "Without a cluster type the SoC topology patch maps a P core to cluster index one while MAX_CPU_CLUSTERS was one, and the parser writes past cluster_phys_to_logical on the stack.",
   "native-smp-secondary.patch is required because the reset vector otherwise masks MPIDR with 0xFF, which selects Aff0 = 0 for every kona core and hands every secondary the boot CPU's reset data.",
   "Read on the handset without root: /proc/cpuinfo reports cpu0-3 as Qualcomm 0x805 (Kryo 585 Silver) and cpu4-7 as ARM 0xd0d (Cortex-A77), which matches the cluster-type properties in dts/lmipro.dts.",
+  "dts/lmipro.dts changed only in the /memory node and its comments; the eight cpu nodes and their cluster-type properties are untouched.",
 ]
 completion = [
   "All eight CPUs reach their entry checkpoint, the timer runs on each CPU, and IPIs reach the secondary cores.",
@@ -127,29 +134,32 @@ inputs = [
   "Reserved ranges from the historical lmi map in Platforms/Xiaomi/lmiPkg/Library/MemoryMapLib/MemoryMapLib.c: SMEM 0x80900000+0x200000, TZApps 0x80b00000+0x5500000, PIL 0x86000000+0xd200000, Display Reserved 0x9c000000+0x2400000, UEFI FD 0x9fc00000+0x300000.",
 ]
 configuration = [
-  "dts/lmipro.dts declares memory@80000000 with a zero size as the guide's REQUIRED placeholder, plus the four reserved regions above.",
+  "dts/lmipro.dts declares memory@80000000 as 8 GiB from 0x80000000 (inferred; see findings), plus the four reserved regions above. board.toml [payload] dram_size repeats the value and [payload.adt] owned_memory_size is 0x100000000, the span DarwinBoot allocates and XNU manages.",
   "The ADT handoff accepts one contiguous DRAM range, so a single enabled memory node is kept; the higher banks of this platform stay disabled until the handoff can describe them.",
 ]
 procedure = [
   "Dump /proc/device-tree/memory and /proc/device-tree/reserved-memory on the handset (or from a UEFI dump) and fill the two reg values.",
 ]
 findings = [
-  "The memory node still has a zero size: the device tree compiles but the ADT describes no DRAM and the kernel would fail in arm_vm_init.",
+  "Until the first handset boot the memory node had a zero size, the guide's REQUIRED placeholder: the device tree compiled but the ADT described no DRAM.",
   "The historical lmi map covers 0x80000000-0xa0000000 for the firmware and lists the four reserved regions now in the board DTS; it says nothing about the rest of the DRAM, so the bank size stays REQUIRED.",
   "board.toml changed only in [kernel] patch_series (commit 2d3575a); the memory inputs are untouched.",
   "The handset is the 8 GB variant (fastboot variant SM8; /proc/meminfo MemTotal 7795796 kB). The live reserved-memory node names carry the addresses the board DTS uses, among them smem_region@80900000, removed_region@80b00000 and cont_splash_region@9c000000, but their reg values and memory/reg are Permission denied without root, so the DRAM bank size stays REQUIRED.",
+  "XNU reads the range itself: at d8b80295 osfmk/arm/arm_init.c:633-642 looks up /chosen/dram-base and /chosen/dram-size, and devicetree.py copies both from the /memory node. The first payload image therefore handed off with dram-size 0.",
+  "The node now states 0x80000000 + 0x200000000. It is an inference, not a reading: the handset reports MemTotal 7795796 kB, and alioth, an SM8250 board with the same 8 GiB, has that range in its live tree (UniXNU device record alioth-yang232138) and runs this OS profile with owned_memory_size 0x100000000.",
 ]
 completion = [
   "The enabled memory range equals the handset's usable DRAM, every reserved region is excluded, and the kernel reaches arm_vm_init with a real DRAM size.",
 ]
 limits = [
-  "The DRAM bank size is unset, and the reserved regions are the vendor map rather than a measurement on this handset.",
+  "The DRAM bank size is inferred from a sibling board and MemTotal, not read from this handset, and the reserved regions are the vendor map rather than a measurement on it.",
 ]
 next_action = [
-  "Record /memory and /reserved-memory from the handset's live device tree, then confirm or correct the four reserved regions.",
+  "Read /memory and /reserved-memory from this handset's live device tree (root or a recovery), correct the range and the four reserved regions if they differ, and confirm that DarwinBoot finds a 4 GiB window on the handset.",
 ]
 evidence = [
   { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "adb shell head -3 /proc/meminfo; adb shell ls /sys/firmware/devicetree/base/reserved-memory; adb shell od -An -tx1 -v /proc/device-tree/memory/reg", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "MemTotal 7795796 kB; reserved-memory children listed by name (39 entries); memory/reg Permission denied" },
+  { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "unlocked handset: fastboot boot boot-firmware-only-run46385436579.img, then fastboot boot boot-payload-run46385436579.img; ioreg -p IOUSB, fastboot devices, adb devices", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "2026-12-08: both accepted (Sending OKAY, Booting OKAY); the fastboot device left USB 6 s later and no USB or adb device followed. Firmware-only (e55b4418...): the panel showed the off-mode charging picture when first looked at and was not watched before that. Payload (1e2cb325..., dram-size 0, no entry probe): a green band across the top 1/16 with two firmware log lines under it, unchanged for minutes; nothing written" },
 ]
 
 [[area]]
@@ -175,6 +185,7 @@ findings = [
   "board.toml changed only in [kernel] patch_series (commit 2d3575a); [userdata] is untouched.",
   "On the 256 GB handset /data holds 237164508 KiB (226 GiB) and fastboot reports partition-size:userdata 0x388B7FB000, which equals (last_lba - first_lba + 1) * lba_bytes of the current [userdata] values: the length of the geometry matches this handset to the sector. first_lba has not been read from the GPT (/sys/class/block/sda34/start is Permission denied without root). by-name on this handset: userdata = sda34, super = sda32, recovery = sda28, boot = sde50, dtbo = sde47, vbmeta = sde16, xbl_4 = sdb1, xbl_config_4 = sdb3.",
   "The [userdata] comment in board.toml now states what was verified; the values are unchanged.",
+  "dts/lmipro.dts and board.toml changed only for the DRAM range and the payload settings; the UFS nodes and [userdata] are untouched.",
 ]
 completion = [
   "SCSI capacity and GPT match the handset, the OS and SystemOS windows stay inside userdata, and the root volume mounts with launchd starting.",
@@ -207,6 +218,7 @@ procedure = [
 findings = [
   "The framebuffer base is the only display fact recorded; the resolution and stride reported by GOP still have to be captured.",
   "Read on the handset without root: wm size 1080x2400 at density 440 with a 60 Hz refresh rate, the panel geometry recorded in the README.",
+  "dts/lmipro.dts changed only in the /memory node; framebuffer@9c000000 is untouched. On the handset the loader's green band spans the full width and the firmware log draws on the same panel, so the GOP geometry the firmware reports fits it.",
 ]
 completion = [
   "A known frame appears with the correct geometry and colors, then userland presents and the backlight is controlled.",
@@ -236,6 +248,7 @@ procedure = [
 ]
 findings = [
   "The catalog touch path is Novatek (ShengNovatekTouch); this board needs a FocalTech probe, so a board kit is required instead of a plain component selection.",
+  "dts/lmipro.dts changed only in the /memory node and its comments; the touch nodes are untouched.",
 ]
 completion = [
   "Touches map to the display, simultaneous contacts keep stable IDs, release events arrive, and buttons produce HID reports.",
@@ -264,6 +277,7 @@ procedure = [
 ]
 findings = [
   "The catalog GPU component is Adreno740 for SM8550; SM8250 instead ships the A650 GMU cold-start kit, so the GPU path here is SoC and board work, not a catalog selection.",
+  "dts/lmipro.dts changed only in the /memory node and its comments; the GPU nodes are untouched.",
 ]
 completion = [
   "GPU submissions complete, mapping and fences are correct, and a known image renders through the selected Metal client.",
@@ -292,6 +306,7 @@ procedure = [
 ]
 findings = [
   "The catalog Wi-Fi component is Ath12kWifi (ath12k), which does not match QCA6390.",
+  "dts/lmipro.dts changed only in the /memory node and its comments; the Wi-Fi nodes are untouched.",
 ]
 completion = [
   "Scanning, association, address configuration and sustained receive/transmit traffic pass.",
@@ -320,6 +335,7 @@ procedure = [
 ]
 findings = [
   "Audio depends on firmware files that have not been extracted, so it stays behind the storage and firmware steps.",
+  "dts/lmipro.dts changed only in the /memory node and its comments; the audio nodes are untouched.",
 ]
 completion = [
   "Each declared route carries audio through playback or capture and handles start and stop.",
@@ -349,6 +365,7 @@ procedure = [
 ]
 findings = [
   "No PMIC interaction is implemented; the power path is limited to the shared software crypto choice.",
+  "dts/lmipro.dts changed only in the /memory node and its comments; the power nodes are untouched.",
 ]
 completion = [
   "Declared power controls and battery readings match observations, and each claimed sleep/resume transition restores its dependent peripherals.",
@@ -386,6 +403,8 @@ findings = [
   "patches/xnu/series ends with lmipro-platform-sleep-hook.patch: it only defines arm64_platform_sleep_hook as NULL in osfmk/arm64/cpu.c so libArmCpu (5f37026) links; no sleep path calls it. The boot image format and the payload inputs are unchanged.",
   "build-uefi run 46385436579 produced the first boot image with a payload for this board (see evidence). The platform seed is the 0x8011 placeholder, there is no Data seed, and the DRAM size in dts/lmipro.dts is still zero, so the xnu entry is not expected to boot until the handset memory is read.",
   "fastboot on the handset reports partition-size:boot 0x8000000 (128 MiB), which supports size_mib 86. fastboot boot of the firmware-only image is refused while the bootloader is locked (image sent OKAY, then Booting FAILED: Boot Command is not allowed in Lock State), so the handset has to be unlocked before any temporary boot.",
+  "The entry probe (blue band at the kernel entry, magenta band before the MMU is on, panic screen) is patched into kernel.macho only when [payload] sets panic_screen or entry_probe_reset_delay (payload.py:193-204). The first payload image set neither, so its panel cannot show whether the kernel entry ran. panic_screen is now true, which installs the bands and the panic screen without a reset.",
+  "[payload] dram_size 0x200000000 equals the /memory node, as devicetree.py requires, and [payload.adt] owned_memory_size 0x100000000 makes DarwinBoot allocate a 4 GiB window. The window needs one contiguous free run of that size in the firmware's memory map; the loader draws NO WINDOW with the largest free run when there is none.",
 ]
 completion = [
   "Kernel and prelink succeed, the payload contains every declared input, and the boot image matches the bootloader format and size limit.",
@@ -400,6 +419,7 @@ evidence = [
   { kind = "host", reference = "https://github.com/yang232138/UniXNU/actions/runs/40607908733", command = "macOS build: device_repository=yang232138/lmipro, device_ref=main, defconfig=lmipro_defconfig, steps=kernel", revision = "1823680bc66ed1844b3473d8cec227b6a8a5ca45", result = "kernel step succeeded; prelink reported kernel.macho sha256 7007ffec6383e02f63c4cdb07202371a92bcc125232aac80292389f30e7e0f3e" },
   { kind = "host", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "build-uefi: device_repo=athlonk8/lmipro@5289cdf, unixnu_repo=yang232138/UniXNU@8542980d, mu_commit=e51cd877, skip_userdata=true, unique_chip_id=0x8011 (placeholder)", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "SILICIUM_UEFI.fd sha256 62ff50a1cb931b42a60b2ef69b1d6d161cbffdabd3e8e191c92981ddfa575ca7; kernel.macho sha256 56e05145ce59de5acdaab9012a208c59dc0a936c7a11191a4f2366e890d95264; payload.img 86 MiB sha256 59b6fafcd80932f6861f3da10d75af9d630894b32fc8a23544aa354170c65e1a; boot.img with payload sha256 1e2cb32540d1e2412e9ea035c52e93c490f3f18a2179eac16f4cfe4a541c82d0 (header v1, empty ramdisk, dtb bb52bbbf); no Data seed; hardware_tested false" },
   { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "fastboot boot boot-firmware-only-run46385436579.img (sha256 e55b4418ceb3e5e3dca57a44854470a1a030e7f1ae5aaefb5dcb6dff5571612e)", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "Sending OKAY; Booting FAILED (remote: Boot Command is not allowed in Lock State); the handset stayed in fastboot, nothing written" },
+  { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "unlocked handset: fastboot boot boot-firmware-only-run46385436579.img, then fastboot boot boot-payload-run46385436579.img; ioreg -p IOUSB, fastboot devices, adb devices", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "2026-12-08: both accepted (Sending OKAY, Booting OKAY); the fastboot device left USB 6 s later and no USB or adb device followed. Firmware-only (e55b4418...): the panel showed the off-mode charging picture when first looked at and was not watched before that. Payload (1e2cb325..., dram-size 0, no entry probe): a green band across the top 1/16 with two firmware log lines under it, unchanged for minutes; nothing written" },
 ]
 
 [[area]]
@@ -418,14 +438,17 @@ procedure = [
 ]
 findings = [
   "First-boot evidence has to come from the firmware menu and the panel until a working text channel exists.",
+  "First handset boots, 2026-12-08: the loader hand-off is visible as a green band across the top 1/16 of the panel and the kernel's progress is not, because the image carried no entry probe. dts/lmipro.dts changed only in the /memory node and its comments. The next image carries the probe (panic_screen) and its firmware draws the hand-off facts below the bands.",
 ]
 completion = [
   "Every claimed milestone has a reproducible command, a matching revision and an accessible result.",
 ]
 limits = [
-  "No log capture, no probe and no recorded observation.",
+  "No log capture; the first image had no probe, and the only observations are the owner's description and one photograph of the panel, which is not stored in the repository.",
 ]
 next_action = [
   "Integrate the firmware log exporter before the first handset boot.",
 ]
-evidence = []
+evidence = [
+  { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "unlocked handset: fastboot boot boot-firmware-only-run46385436579.img, then fastboot boot boot-payload-run46385436579.img; ioreg -p IOUSB, fastboot devices, adb devices", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "2026-12-08: both accepted (Sending OKAY, Booting OKAY); the fastboot device left USB 6 s later and no USB or adb device followed. Firmware-only (e55b4418...): the panel showed the off-mode charging picture when first looked at and was not watched before that. Payload (1e2cb325..., dram-size 0, no entry probe): a green band across the top 1/16 with two firmware log lines under it, unchanged for minutes; nothing written" },
+]

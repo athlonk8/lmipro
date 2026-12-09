@@ -91,11 +91,19 @@ size_mib = 86
 loader = "firmware"
 title = "Redmi K30 Pro"
 kernel_args = ["-v", "serial=3", "boot-progress=2"]
-# entry_probe_reset_delay is deliberately absent: the probe resets the phone a
-# few seconds into the kernel, which would hide any later stage.
-# panic_screen is off: its entry-probe patch stalls the kernel before the MMU
-# is enabled, which hides the very failures it is meant to show.
-panic_screen = false
+# XNU reads its DRAM range from /chosen/dram-size, which the generator derives
+# from the /memory node of dts/lmipro.dts and refuses to see disagree with this.
+dram_size = "0x200000000"
+# The entry probe (blue band at the kernel entry, magenta band before the MMU is
+# on, panic screen) is patched into kernel.macho only when panic_screen or
+# entry_probe_reset_delay is set, so an image with neither cannot show whether
+# the kernel entry ran: the first handset boot of such an image stopped at the
+# loader's green band with nothing else on the panel. panic_screen keeps the
+# kernel running (no reset). entry_probe_reset_delay stays absent: its probe
+# resets the phone a few seconds into the kernel, which would hide any later
+# stage. The overlay's original comment warned that this probe stalled its
+# author's kernel before the MMU enable; that has not been seen or ruled out here.
+panic_screen = true
 
 [payload.adt]
 # The platform seed is never stored in a repository: payload builds take it from
@@ -104,4 +112,8 @@ panic_screen = false
 # build's chip id from the OS profile.
 chip_id = "0x8011"
 unique_chip_id = "required"
+# The span of physical memory XNU manages. 4 GiB is what the alioth record uses
+# for the same SoC, RAM size and OS profile; DarwinBoot needs one contiguous free
+# run of this size in the firmware's memory map and draws NO WINDOW without it.
+owned_memory_size = "0x100000000"
 root_match_volume_uuid = "04769D26-2CA0-4825-B443-E2E5F88300F2"
