@@ -55,8 +55,9 @@ SMP patches), runs the component recipes and prelinks against the donor kernelca
 ## What it does not prove
 
 - No firmware: `uefi-lmipro` does not exist, and the workflow runs no `build firmware`.
-- No boot image: the device tree still carries a zero DRAM size, so the ADT would
-  describe no memory; `build payload` and `bootimg` need `docs/inputs.md` values first.
+- No boot image: the workflow runs neither `build payload` nor `bootimg`. `build-uefi`
+  in `uefi-lmi` runs both; the DRAM range its image carries is inferred from the
+  alioth record, so `docs/inputs.md` still applies to it.
 - No hardware behaviour of any kind.
 
 ## If it fails

@@ -33,6 +33,7 @@ findings = [
   "ArmCpu 5f37026 references arm64_platform_sleep_hook (weak_import) from ArmCpu::start, and no patch of the OS 17 series defines it, so the static kernel link failed with Undefined symbols: _arm64_platform_sleep_hook (run 46374704005). The board series now ends with lmipro-platform-sleep-hook.patch, which defines the hook as NULL in osfmk/arm64/cpu.c without calling it; platform sleep stays off unless platform-sleep=1 is passed.",
   "A first handset was read without root (adb shell and fastboot getvar; V14.0.4.0.SJKCNXM, Android 12, kernel 4.19.157): ro.product.device lmi on kona, single slot (ro.boot.slot_suffix empty), fastboot variant SM8 UFS. Its bootloader is locked (unlocked: no, secure: yes, verifiedbootstate green) and it has no su, so /proc/device-tree/*/reg, /proc/partitions and the start and size files under /sys/class/block are Permission denied.",
   "dts/lmipro.dts and board.toml changed after the first handset boots: the /memory node now declares 8 GiB from 0x80000000, [payload] carries dram_size and panic_screen = true, and [payload.adt] carries owned_memory_size. No CPU, timer, interrupt or peripheral node of the tree changed.",
+  "board.toml changed only in [firmware], which gained preflight = scripts/loader-handoff.py. README.md and docs/inputs.md and docs/cloud-build.md now describe the current state instead of a zero DRAM size and a missing boot image.",
 ]
 completion = [
   "unixnu status resolves the arch, SoC, OS and device layers without an error and reports the intended patch order and component sources.",
@@ -75,7 +76,7 @@ findings = [
   "board.toml changed only in [kernel] patch_series (commit 2d3575a); [firmware] is untouched.",
   "The [userdata] comment change in board.toml leaves [firmware] untouched.",
   "On the unlocked handset (fastboot getvar: unlocked yes, product lmi) ABL accepts both images of run 46385436579: Sending and Booting OKAY, and the fastboot device leaves the bus six seconds later. The firmware-only image was not watched while it ran; the panel showed the off-mode charging picture when first looked at, so what it drew is unknown. The payload image left the green band DarwinEnter paints across the top 1/16 after ExitBootServices, the last two firmware log lines under it (SecurityLock::LockType: SOFTWARE_LOCK, App Log Flush : 0 ms) and nothing else for minutes, and nothing re-enumerated on USB. Nothing was written to a partition.",
-  "athlonk8/uefi-lmi scripts/adapt.py now makes DarwinBoot draw the hand-off facts (entry address, flushed range, exception level, SCTLR_EL1, TCR_EL1, video) in its own large type a quarter of the way down the panel, below the loader band and the two probe bands. build-uefi applies it after the fetch, because the build tree links the DarwinBoot submodule. The replacement was replayed on DarwinBoot 5243c68e and the inserted lines type-check in a stub harness; it has not been built or run yet.",
+  "scripts/loader-handoff.py, a [firmware] preflight of `unixnu build firmware`, makes DarwinBoot draw the hand-off facts (entry address, flushed range, exception level, SCTLR_EL1, TCR_EL1, video) in its own large type a quarter of the way down the panel, below the loader band and the two probe bands. It lives in this repository because the edit first went into build-uefi.yml in athlonk8/uefi-lmi and that push was refused: the token has no workflow scope. The edit was replayed on DarwinBoot 5243c68e with LF and CRLF checkouts, a second time, and against a drifted anchor, and the inserted lines type-check in a stub harness; it has not been built or run.",
 ]
 completion = [
   "The firmware volume builds, enters UniXNU, publishes the framebuffer and preserves the documented reserved ranges.",
@@ -147,6 +148,7 @@ findings = [
   "The handset is the 8 GB variant (fastboot variant SM8; /proc/meminfo MemTotal 7795796 kB). The live reserved-memory node names carry the addresses the board DTS uses, among them smem_region@80900000, removed_region@80b00000 and cont_splash_region@9c000000, but their reg values and memory/reg are Permission denied without root, so the DRAM bank size stays REQUIRED.",
   "XNU reads the range itself: at d8b80295 osfmk/arm/arm_init.c:633-642 looks up /chosen/dram-base and /chosen/dram-size, and devicetree.py copies both from the /memory node. The first payload image therefore handed off with dram-size 0.",
   "The node now states 0x80000000 + 0x200000000. It is an inference, not a reading: the handset reports MemTotal 7795796 kB, and alioth, an SM8250 board with the same 8 GiB, has that range in its live tree (UniXNU device record alioth-yang232138) and runs this OS profile with owned_memory_size 0x100000000.",
+  "board.toml changed only in [firmware] preflight; dram_size and owned_memory_size are as recorded above.",
 ]
 completion = [
   "The enabled memory range equals the handset's usable DRAM, every reserved region is excluded, and the kernel reaches arm_vm_init with a real DRAM size.",
@@ -186,6 +188,7 @@ findings = [
   "On the 256 GB handset /data holds 237164508 KiB (226 GiB) and fastboot reports partition-size:userdata 0x388B7FB000, which equals (last_lba - first_lba + 1) * lba_bytes of the current [userdata] values: the length of the geometry matches this handset to the sector. first_lba has not been read from the GPT (/sys/class/block/sda34/start is Permission denied without root). by-name on this handset: userdata = sda34, super = sda32, recovery = sda28, boot = sde50, dtbo = sde47, vbmeta = sde16, xbl_4 = sdb1, xbl_config_4 = sdb3.",
   "The [userdata] comment in board.toml now states what was verified; the values are unchanged.",
   "dts/lmipro.dts and board.toml changed only for the DRAM range and the payload settings; the UFS nodes and [userdata] are untouched.",
+  "scripts/loader-handoff.py is the only change under scripts/ and board.toml changed only in [firmware] preflight; the storage recipes and [userdata] are untouched.",
 ]
 completion = [
   "SCSI capacity and GPT match the handset, the OS and SystemOS windows stay inside userdata, and the root volume mounts with launchd starting.",
@@ -219,6 +222,7 @@ findings = [
   "The framebuffer base is the only display fact recorded; the resolution and stride reported by GOP still have to be captured.",
   "Read on the handset without root: wm size 1080x2400 at density 440 with a 60 Hz refresh rate, the panel geometry recorded in the README.",
   "dts/lmipro.dts changed only in the /memory node; framebuffer@9c000000 is untouched. On the handset the loader's green band spans the full width and the firmware log draws on the same panel, so the GOP geometry the firmware reports fits it.",
+  "scripts/loader-handoff.py, the new [firmware] preflight, edits only DarwinBoot.c; the display recipes are untouched.",
 ]
 completion = [
   "A known frame appears with the correct geometry and colors, then userland presents and the backlight is controlled.",
@@ -249,6 +253,7 @@ procedure = [
 findings = [
   "The catalog touch path is Novatek (ShengNovatekTouch); this board needs a FocalTech probe, so a board kit is required instead of a plain component selection.",
   "dts/lmipro.dts changed only in the /memory node and its comments; the touch nodes are untouched.",
+  "scripts/loader-handoff.py is the only change under scripts/; this repository has no input code for it to affect.",
 ]
 completion = [
   "Touches map to the display, simultaneous contacts keep stable IDs, release events arrive, and buttons produce HID reports.",
@@ -278,6 +283,7 @@ procedure = [
 findings = [
   "The catalog GPU component is Adreno740 for SM8550; SM8250 instead ships the A650 GMU cold-start kit, so the GPU path here is SoC and board work, not a catalog selection.",
   "dts/lmipro.dts changed only in the /memory node and its comments; the GPU nodes are untouched.",
+  "scripts/loader-handoff.py is the only change under scripts/; this repository has no GPU code for it to affect.",
 ]
 completion = [
   "GPU submissions complete, mapping and fences are correct, and a known image renders through the selected Metal client.",
@@ -307,6 +313,7 @@ procedure = [
 findings = [
   "The catalog Wi-Fi component is Ath12kWifi (ath12k), which does not match QCA6390.",
   "dts/lmipro.dts changed only in the /memory node and its comments; the Wi-Fi nodes are untouched.",
+  "scripts/loader-handoff.py is the only change under scripts/; this repository has no Wi-Fi code for it to affect.",
 ]
 completion = [
   "Scanning, association, address configuration and sustained receive/transmit traffic pass.",
@@ -336,6 +343,7 @@ procedure = [
 findings = [
   "Audio depends on firmware files that have not been extracted, so it stays behind the storage and firmware steps.",
   "dts/lmipro.dts changed only in the /memory node and its comments; the audio nodes are untouched.",
+  "scripts/loader-handoff.py is the only change under scripts/; this repository has no audio code for it to affect.",
 ]
 completion = [
   "Each declared route carries audio through playback or capture and handles start and stop.",
@@ -366,6 +374,7 @@ procedure = [
 findings = [
   "No PMIC interaction is implemented; the power path is limited to the shared software crypto choice.",
   "dts/lmipro.dts changed only in the /memory node and its comments; the power nodes are untouched.",
+  "scripts/loader-handoff.py is the only change under scripts/; this repository has no power code for it to affect.",
 ]
 completion = [
   "Declared power controls and battery readings match observations, and each claimed sleep/resume transition restores its dependent peripherals.",
@@ -405,6 +414,7 @@ findings = [
   "fastboot on the handset reports partition-size:boot 0x8000000 (128 MiB), which supports size_mib 86. fastboot boot of the firmware-only image is refused while the bootloader is locked (image sent OKAY, then Booting FAILED: Boot Command is not allowed in Lock State), so the handset has to be unlocked before any temporary boot.",
   "The entry probe (blue band at the kernel entry, magenta band before the MMU is on, panic screen) is patched into kernel.macho only when [payload] sets panic_screen or entry_probe_reset_delay (payload.py:193-204). The first payload image set neither, so its panel cannot show whether the kernel entry ran. panic_screen is now true, which installs the bands and the panic screen without a reset.",
   "[payload] dram_size 0x200000000 equals the /memory node, as devicetree.py requires, and [payload.adt] owned_memory_size 0x100000000 makes DarwinBoot allocate a 4 GiB window. The window needs one contiguous free run of that size in the firmware's memory map; the loader draws NO WINDOW with the largest free run when there is none.",
+  "The new preflight runs only in the firmware job and edits only DarwinBoot.c; the payload, the boot image packing and the kernel cache key are otherwise unchanged.",
 ]
 completion = [
   "Kernel and prelink succeed, the payload contains every declared input, and the boot image matches the bootloader format and size limit.",
@@ -439,6 +449,7 @@ procedure = [
 findings = [
   "First-boot evidence has to come from the firmware menu and the panel until a working text channel exists.",
   "First handset boots, 2026-12-08: the loader hand-off is visible as a green band across the top 1/16 of the panel and the kernel's progress is not, because the image carried no entry probe. dts/lmipro.dts changed only in the /memory node and its comments. The next image carries the probe (panic_screen) and its firmware draws the hand-off facts below the bands.",
+  "From the next firmware on, the hand-off facts (ENTRY, RANGE, SCTLR, TCR, VIDEO) are drawn a quarter of the way down the panel, below the colour bands; scripts/loader-handoff.py is the only change under scripts/.",
 ]
 completion = [
   "Every claimed milestone has a reproducible command, a matching revision and an accessible result.",

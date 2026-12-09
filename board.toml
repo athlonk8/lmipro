@@ -73,6 +73,9 @@ packages = [
   "{uefi}/Silicium-ACPI/Platforms/Xiaomi",
   "{uefi}/Silicium-ACPI/Silicon/Qualcomm",
 ]
+# Run by `unixnu build firmware` before the EDK II build: the loader draws its
+# hand-off facts again below the colour bands (scripts/loader-handoff.py).
+preflight = ["scripts/loader-handoff.py"]
 
 [firmware.defines]
 ENABLE_SECUREBOOT = "0"

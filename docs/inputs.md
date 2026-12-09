@@ -1,9 +1,10 @@
 # Board inputs to collect
 
 `dts/lmipro.dts` and `board.toml` keep zero or `REQUIRED` values for everything that
-has not been read from the handset. This page lists each value, the command that
-reads it, and where it goes. Run the commands in a rooted Android shell on the
-device (`adb shell`, then `su`).
+has not been read from the handset, with one exception: the DRAM range is an inferred
+8 GiB (MemTotal and the alioth record) that still has to be confirmed with the first
+row below. This page lists each value, the command that reads it, and where it goes.
+Run the commands in a rooted Android shell on the device (`adb shell`, then `su`).
 
 | Value | How to read it | Goes to |
 | --- | --- | --- |
