@@ -12,14 +12,16 @@ Device repository for the Xiaomi Redmi K30 Pro / K30 Pro Zoom Edition
 
 ## State
 
-Structure plus a first green build. `board.toml`, the SoC pin, the board device tree
+Structure plus green cloud builds. `board.toml`, the SoC pin, the board device tree
 and the defconfig are in place, and `build-uefi` in `uefi-lmi` builds the firmware
-volume and a boot image with a payload. On an unlocked, unrooted handset both images
-are accepted by `fastboot boot`. The payload image reached the loader hand-off (a
-green band on the panel) and nothing further was seen: it carried `dram-size` 0 and
-no entry probe. The DRAM range in `dts/lmipro.dts` is now declared from inference,
-not read from the handset; the userdata geometry is still unread. `porting.toml`
-carries the per-area record.
+volume and a boot image with a payload. On an unlocked, unrooted handset the images of
+two runs were accepted by `fastboot boot`. The second payload image (8 GiB DRAM
+declared, entry probe installed) ran XNU from its entry to `bsd_init`, where the
+unchanged AMFI stopped it with `AMFI: No PMGR?`. The board now builds the original
+PMGR stand-in that answers that stop (`CONFIG_XNU_SHENG_PMGR`, boot-arg
+`sheng-pmgr=2`); its image has not been booted yet. The DRAM range in `dts/lmipro.dts`
+is declared from inference, not read from the handset; the userdata geometry is still
+unread. `porting.toml` carries the per-area record.
 
 ## Inputs
 
@@ -74,6 +76,8 @@ Read [porting](https://unixnu.com/porting/) and the
 | `configs/lmipro_defconfig` | Device kernel configuration on top of the arch, SoC and OS fragments |
 | `patches/xnu/series` | Board XNU patches in application order |
 | `scripts/loader-handoff.py` | `[firmware]` preflight: the loader draws its hand-off facts below the colour bands |
+| `scripts/build-lmipro-platform-power.py` | `[kernel]` recipe: the guarded original PMGR provider archive that `CONFIG_XNU_SHENG_PMGR` needs |
+| `scripts/build-lmipro-ufs-handoff.py` | `[kernel]` recipe: appends the read-only UFS handoff observer to that archive |
 | `porting.toml` | Porting record rendered by the documentation site |
 | `proprietary-files.txt` | Firmware inputs and hashes |
-| `package/` | Board packaging, appears as `kits/lmipro` |
+| `package/` | Board kernel sources, appears as `kits/lmipro` (`ShengPlatformPower.cpp`, `LmiproUfsHandoff.cpp`) |

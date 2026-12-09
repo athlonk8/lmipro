@@ -25,9 +25,24 @@ config_fragments = ["arch:configs/common.config", "soc:configs/sm8250.config", "
 # before the OS layer; device:patches/xnu/series then replaces the block with the lmipro calls.
 patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "device:patches/xnu/series-pmgr", "os:patches/xnu/series", "device:patches/xnu/series"]
 
-# The [kernel] archives list is intentionally absent: with it this board
-# builds a kernel whose payload step exits silently. Re-add it together
-# with overlay/diagnostics when the two-stage PMGR build is merged.
+# A device list replaces the ARM64 profile's kernel.archives, so its eight entries are
+# repeated here in their order and the two board recipes follow them.
+# build-lmipro-platform-power.py builds the guarded original PMGR provider that
+# CONFIG_XNU_SHENG_PMGR makes bsd_init call; build-lmipro-ufs-handoff.py appends the
+# board's read-only UFS handoff observer to that archive. build-xnu-4k-baseline.sh
+# force-loads the one archive for both.
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "component:SoftwareAES",
+  "build-software-aes-bindings.py",
+  "build-mockfs-fixture.py",
+  "build-libpthread-kernel.py",
+  "build-lmipro-platform-power.py",
+  "build-lmipro-ufs-handoff.py",
+]
 
 [device_tree]
 source = "device:dts/lmipro.dts"
@@ -93,7 +108,12 @@ volume = "LMIPROESP"
 size_mib = 86
 loader = "firmware"
 title = "Redmi K30 Pro"
-kernel_args = ["-v", "serial=3", "boot-progress=2"]
+# sheng-pmgr=2 makes lmipro_pmgr_run() publish the original ApplePMGR nub
+# (CONFIG_XNU_SHENG_PMGR). Without it the unchanged AMFI stops the boot on this
+# handset with "AMFI: No PMGR?" (ConfigurationSettings.cpp:235, run 48197790038).
+# The stand-in publishes the service AMFI waits for and nothing more: every
+# power operation it is asked for panics with its slot number.
+kernel_args = ["-v", "serial=3", "boot-progress=2", "sheng-pmgr=2"]
 # XNU reads its DRAM range from /chosen/dram-size, which the generator derives
 # from the /memory node of dts/lmipro.dts and refuses to see disagree with this.
 dram_size = "0x200000000"

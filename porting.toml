@@ -20,6 +20,7 @@ configuration = [
   "board.toml: name lmipro, soc SM8250, soc_source sm8250, os_profile ipados-17.7.11-21H461, kit lmipro.",
   "Components: ArmDTPlatform, ArmCpu, SoftwareAES, XnuPrelink, DarwinBoot. The device list repeats the ARM64 profile entries because a device array replaces the inherited array.",
   "kernel.config_fragments: arch:configs/common.config, soc:configs/sm8250.config, os:configs/ipados.config. patch_series: arch, soc, device:patches/xnu/series-pmgr (sheng-platform-power), os and device:patches/xnu/series, in that order.",
+  "kernel.archives: the eight entries of the ARM64 profile in their order, then build-lmipro-platform-power.py and build-lmipro-ufs-handoff.py. CONFIG_XNU_SHENG_PMGR=y; kernel_args -v serial=3 boot-progress=2 sheng-pmgr=2.",
 ]
 procedure = [
   "python unixnu defconfig lmipro_defconfig -D ../UniXNU-lmipro",
@@ -34,6 +35,8 @@ findings = [
   "A first handset was read without root (adb shell and fastboot getvar; V14.0.4.0.SJKCNXM, Android 12, kernel 4.19.157): ro.product.device lmi on kona, single slot (ro.boot.slot_suffix empty), fastboot variant SM8 UFS. Its bootloader is locked (unlocked: no, secure: yes, verifiedbootstate green) and it has no su, so /proc/device-tree/*/reg, /proc/partitions and the start and size files under /sys/class/block are Permission denied.",
   "dts/lmipro.dts and board.toml changed after the first handset boots: the /memory node now declares 8 GiB from 0x80000000, [payload] carries dram_size and panic_screen = true, and [payload.adt] carries owned_memory_size. No CPU, timer, interrupt or peripheral node of the tree changed.",
   "board.toml changed only in [firmware], which gained preflight = scripts/loader-handoff.py. README.md and docs/inputs.md and docs/cloud-build.md now describe the current state instead of a zero DRAM size and a missing boot image.",
+  "[kernel] archives now lists the eight entries of the ARM64 profile in their order (build-corecrypto-14.py twice, the ArmDTPlatform, ArmCpu and SoftwareAES recipes, build-software-aes-bindings.py, build-mockfs-fixture.py and build-libpthread-kernel.py; runs 46385436579 and 48197790038 executed exactly these) followed by the two board recipes. A device list replaces the profile's list, so nothing may be dropped from it. configs/lmipro_defconfig sets CONFIG_XNU_SHENG_PMGR=y and [payload] kernel_args gains sheng-pmgr=2.",
+  "XNU_SHENG_PMGR=1 rebuilds bsd_init.o with the PMGR block active and makes build-xnu-4k-baseline.sh force-load build/sheng-platform-power/libShengPlatformPower.a. It requires XNU_SOURCE_CORECRYPTO14=1, which the arch fragment sets; the flag alone links nothing, the archive recipe has to be in the list.",
 ]
 completion = [
   "unixnu status resolves the arch, SoC, OS and device layers without an error and reports the intended patch order and component sources.",
@@ -79,6 +82,7 @@ findings = [
   "On the unlocked handset (fastboot getvar: unlocked yes, product lmi) ABL accepts both images of run 46385436579: Sending and Booting OKAY, and the fastboot device leaves the bus six seconds later. The firmware-only image was not watched while it ran; the panel showed the off-mode charging picture when first looked at, so what it drew is unknown. The payload image left the green band DarwinEnter paints across the top 1/16 after ExitBootServices, the last two firmware log lines under it (SecurityLock::LockType: SOFTWARE_LOCK, App Log Flush : 0 ms) and nothing else for minutes, and nothing re-enumerated on USB. Nothing was written to a partition.",
   "scripts/loader-handoff.py, a [firmware] preflight of `unixnu build firmware`, makes DarwinBoot draw the hand-off facts (entry address, flushed range, exception level, SCTLR_EL1, TCR_EL1, video) in its own large type a quarter of the way down the panel, below the loader band and the two probe bands. It lives in this repository because the edit first went into build-uefi.yml in athlonk8/uefi-lmi and that push was refused: the token has no workflow scope. The edit was replayed on DarwinBoot 5243c68e with LF and CRLF checkouts, a second time, and against a drifted anchor, and the inserted lines type-check in a stub harness; it has not been built or run.",
   "The preflight ran in the firmware job of run 48197790038 (firmware-preflight.log: loader hand-off: applied). On the handset the payload image of that run drew the loader's green band, the kernel's blue band and the kernel panic screen. The hand-off lines the preflight adds below the bands were not read from the photograph, and the firmware log still cannot be exported.",
+  "board.toml changed in [kernel] archives and [payload] kernel_args; [firmware] and [firmware.defines] are untouched. The change under scripts/ is build-lmipro-platform-power.py, a kernel recipe that runs in the payload job of build-uefi; scripts/loader-handoff.py is unchanged. The change under package/ is the PMGR diagnostics of ShengPlatformPower.cpp, which the firmware volume does not build.",
 ]
 completion = [
   "The firmware volume builds, enters UniXNU, publishes the framebuffer and preserves the documented reserved ranges.",
@@ -117,6 +121,7 @@ findings = [
   "Read on the handset without root: /proc/cpuinfo reports cpu0-3 as Qualcomm 0x805 (Kryo 585 Silver) and cpu4-7 as ARM 0xd0d (Cortex-A77), which matches the cluster-type properties in dts/lmipro.dts.",
   "dts/lmipro.dts changed only in the /memory node and its comments; the eight cpu nodes and their cluster-type properties are untouched.",
   "On the handset the kernel of run 48197790038 ran from its entry through arm initialisation with the MMU on into bsd_init on the boot CPU: the panic screen followed the AMFI stop, with four frames in the AppleMobileFileIntegrity kext and three in kernel text. Nothing in that observation shows whether a secondary CPU started.",
+  "configs/lmipro_defconfig changed only in CONFIG_XNU_SHENG_PMGR; the CPU settings are untouched and dts/ is unchanged.",
 ]
 completion = [
   "All eight CPUs reach their entry checkpoint, the timer runs on each CPU, and IPIs reach the secondary cores.",
@@ -195,6 +200,7 @@ findings = [
   "The [userdata] comment in board.toml now states what was verified; the values are unchanged.",
   "dts/lmipro.dts and board.toml changed only for the DRAM range and the payload settings; the UFS nodes and [userdata] are untouched.",
   "scripts/loader-handoff.py is the only change under scripts/ and board.toml changed only in [firmware] preflight; the storage recipes and [userdata] are untouched.",
+  "scripts/build-lmipro-ufs-handoff.py is now in [kernel] archives, right after the PMGR recipe, and compiles package/LmiproUfsHandoff.cpp into the PMGR archive, the archive the kernel link force-loads. The observer only maps and reads the GCC UFS clock page, the UFS host controller and the SMMU global registers, and only when the boot-arg lmipro-ufs-handoff=1 is present, which the board does not pass. No storage path, [userdata] value or DTS node changed; the defconfig change is CONFIG_XNU_SHENG_PMGR and CONFIG_XNU_NATIVE_UFS stays off.",
 ]
 completion = [
   "SCSI capacity and GPT match the handset, the OS and SystemOS windows stay inside userdata, and the root volume mounts with launchd starting.",
@@ -230,6 +236,7 @@ findings = [
   "dts/lmipro.dts changed only in the /memory node; framebuffer@9c000000 is untouched. On the handset the loader's green band spans the full width and the firmware log draws on the same panel, so the GOP geometry the firmware reports fits it.",
   "scripts/loader-handoff.py, the new [firmware] preflight, edits only DarwinBoot.c; the display recipes are untouched.",
   "The kernel panic screen of run 48197790038 rendered readable text on the panel at the bootloader's framebuffer, so the geometry the firmware reports is enough for text; dts/, package/ and scripts/ are unchanged by this record.",
+  "The changes under these paths are package/ShengPlatformPower.cpp and scripts/build-lmipro-platform-power.py, both of the PMGR stand-in (power area). The display recipes are untouched.",
 ]
 completion = [
   "A known frame appears with the correct geometry and colors, then userland presents and the backlight is controlled.",
@@ -261,6 +268,7 @@ findings = [
   "The catalog touch path is Novatek (ShengNovatekTouch); this board needs a FocalTech probe, so a board kit is required instead of a plain component selection.",
   "dts/lmipro.dts changed only in the /memory node and its comments; the touch nodes are untouched.",
   "scripts/loader-handoff.py is the only change under scripts/; this repository has no input code for it to affect.",
+  "The changes under these paths are package/ShengPlatformPower.cpp and scripts/build-lmipro-platform-power.py, both of the PMGR stand-in (power area). This repository has no input code for them to affect.",
 ]
 completion = [
   "Touches map to the display, simultaneous contacts keep stable IDs, release events arrive, and buttons produce HID reports.",
@@ -291,6 +299,7 @@ findings = [
   "The catalog GPU component is Adreno740 for SM8550; SM8250 instead ships the A650 GMU cold-start kit, so the GPU path here is SoC and board work, not a catalog selection.",
   "dts/lmipro.dts changed only in the /memory node and its comments; the GPU nodes are untouched.",
   "scripts/loader-handoff.py is the only change under scripts/; this repository has no GPU code for it to affect.",
+  "The changes under these paths are package/ShengPlatformPower.cpp and scripts/build-lmipro-platform-power.py, both of the PMGR stand-in (power area). The defconfig change is CONFIG_XNU_SHENG_PMGR; CONFIG_XNU_NATIVE_ADRENO stays off.",
 ]
 completion = [
   "GPU submissions complete, mapping and fences are correct, and a known image renders through the selected Metal client.",
@@ -321,6 +330,7 @@ findings = [
   "The catalog Wi-Fi component is Ath12kWifi (ath12k), which does not match QCA6390.",
   "dts/lmipro.dts changed only in the /memory node and its comments; the Wi-Fi nodes are untouched.",
   "scripts/loader-handoff.py is the only change under scripts/; this repository has no Wi-Fi code for it to affect.",
+  "The changes under these paths are package/ShengPlatformPower.cpp and scripts/build-lmipro-platform-power.py, both of the PMGR stand-in (power area). This repository has no Wi-Fi code for them to affect.",
 ]
 completion = [
   "Scanning, association, address configuration and sustained receive/transmit traffic pass.",
@@ -351,6 +361,7 @@ findings = [
   "Audio depends on firmware files that have not been extracted, so it stays behind the storage and firmware steps.",
   "dts/lmipro.dts changed only in the /memory node and its comments; the audio nodes are untouched.",
   "scripts/loader-handoff.py is the only change under scripts/; this repository has no audio code for it to affect.",
+  "The changes under these paths are package/ShengPlatformPower.cpp and scripts/build-lmipro-platform-power.py, both of the PMGR stand-in (power area). This repository has no audio code for them to affect.",
 ]
 completion = [
   "Each declared route carries audio through playback or capture and handles start and stop.",
@@ -374,6 +385,7 @@ inputs = [
 ]
 configuration = [
   "SoftwareAES is selected; CONFIG_XNU_NATIVE_AES is on through the arch fragment.",
+  "CONFIG_XNU_SHENG_PMGR=y, [kernel] archives (build-lmipro-platform-power.py, then build-lmipro-ufs-handoff.py) and the boot-arg sheng-pmgr=2 turn on the board's guarded original PMGR stand-in (package/ShengPlatformPower.cpp).",
 ]
 procedure = [
   "Add board PMIC, battery and RPMh services in package/ once their inputs exist, then record each vote and reading.",
@@ -383,15 +395,21 @@ findings = [
   "dts/lmipro.dts changed only in the /memory node and its comments; the power nodes are untouched.",
   "scripts/loader-handoff.py is the only change under scripts/; this repository has no power code for it to affect.",
   "Without a PMGR service the unchanged AMFI stops the kernel in bsd_init. On the handset (run 48197790038) the panic screen read \"AMFI: No PMGR?\" at ConfigurationSettings.cpp:235 with seven frames: four in the AppleMobileFileIntegrity kext (0xfffffff004ac9420, 0xfffffff004aaed08, 0xfffffff004aaeacc, 0xfffffff004ab865c) and three in kernel text (0xfffffff0072d8560, 0xfffffff0072d9b40, 0xfffffff0073f74a4). CONFIG_XNU_SHENG_PMGR was off in that build, so no board power code had run.",
+  "CONFIG_XNU_SHENG_PMGR=y makes bsd_init call lmipro_pmgr_run() (patches/xnu/lmipro-platform-pmgr.patch), which calls sheng_pmgr_run() of package/ShengPlatformPower.cpp. On sheng-pmgr=2 that function loads the prelinked com.apple.driver.ApplePMGR kext, creates a provider of class ShengPlatformPower (the original ApplePMGR storage and table layout, every power operation replaced by a guard that panics with its slot number) and the original ApplePMGRNub, attaches both to the platform and registers them, so that the service AMFI waits for exists. It is not a power backend: no clock, sleep, reset or secondary-CPU operation is implemented.",
+  "The provider archive binds the original kext by absolute addresses: ApplePMGR's constructor, destructor and metaclass, the nub's create, read and write, and the two AON slots. The recipe of the two-stage build required a reference kernel to audit and to read those two slots from. The cloud workflow builds the kernel once from an empty checkout, so no reference exists there. scripts/build-lmipro-platform-power.py now takes one from build/pmgr-reference or from the previous prelinked kernel of the build directory when either exists, and otherwise binds the two slots to the addresses the audit itself requires of every candidate: 0xfffffff004a20fbc and 0xfffffff004a20fc4.",
+  "Those addresses hold for this board's kernels. The candidate side of scripts/audit-amfi-pmgr-contract.py was run offline, with a stdlib copy that is not in this repository, on the kernel.macho of runs 46385436579 and 48197790038: the constructor's table pointer, slots 320 and 321 with their instructions, the three IOKit imports, the nub read and write imports, the AMFI read/OR/write sequence and the __TEXT_EXEC digests of AppleMobileFileIntegrity (a1088aaa...) and ApplePMGR (2c433279...) all match in both.",
+  "Without a reference the recipe cannot compare the native slots of the compiled table with a kernel, so that check moves to the shipped kernel.macho: the provider table has to equal the kernel's own IOPMGR table at every native slot. build-report.json records whether the contract audit ran and on which reference.",
+  "The recipe's two paths were replayed on a fake tree with a synthetic object, by a harness that is not in this repository: without a reference the AON slots bind to the audited addresses and the report says the audit did not run; with the previous kernel of the build directory as the reference the audit is invoked and the native slots are checked against it. Both archive the bridge, and build-lmipro-ufs-handoff.py then appends its observer.",
+  "At this revision the stand-in has not been built on a runner and has not run on the handset.",
 ]
 completion = [
   "Declared power controls and battery readings match observations, and each claimed sleep/resume transition restores its dependent peripherals.",
 ]
 limits = [
-  "No power service, no battery reading, no RPMh interaction.",
+  "The PMGR stand-in is a service for AMFI to find, not a power backend: clock, sleep, reset and secondary-CPU power operations panic. No battery reading, no RPMh interaction.",
 ]
 next_action = [
-  "Turn on the board's PMGR stand-in so that AMFI proceeds, then record the PMIC model, the RPMh register base and the battery fuel gauge.",
+  "Build the stand-in on a runner, audit the shipped kernel.macho, boot it on the handset and record where the boot stops after AMFI. Then record the PMIC model, the RPMh register base and the battery fuel gauge.",
 ]
 evidence = [
   { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/48197790038", command = "unlocked handset: fastboot boot boot-payload-run48197790038.img (sha256 f35520f201784518883456946fb586ce32c4d06b17f77f72c8f174b4fbe64f75); the owner photographs the panel", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "2026-12-09 09:21: fastboot boot accepted, the fastboot device left USB and nothing re-enumerated; the panel showed the loader's green band, the kernel's blue band and the kernel panic screen: \"AMFI: No PMGR?\" @ConfigurationSettings.cpp:235, frames ffffff004ac9420 ffffff004aaed08 ffffff004aaeacc ffffff004ab865c ffffff0072d8560 ffffff0072d9b40 ffffff0073f74a4, pages=0x0000000000f804b free=0x0000000000f8c50; the owner then powered the handset off from the panic screen; nothing written" },
@@ -408,7 +426,7 @@ inputs = [
   "The firmware volume must carry UniXNURamDiskDxe, DiskIoDxe and FAT support for the initrd payload.",
 ]
 configuration = [
-  "board.toml [payload]: volume LMIPROESP, size_mib 192 (guide template value), loader firmware, kernel_args -v serial=3.",
+  "board.toml [payload]: volume LMIPROESP, size_mib 86 (boot is 128 MiB on this handset), loader firmware, kernel_args -v serial=3 boot-progress=2 sheng-pmgr=2, panic_screen true, dram_size 0x200000000.",
   "board.toml [payload.adt]: unique_chip_id required, so no seed is stored in the repository.",
   "XnuPrelink and DarwinBoot are selected; the OS profile supplies the donor IPSW, prelink roots, early-security address and text fixups.",
 ]
@@ -426,6 +444,8 @@ findings = [
   "[payload] dram_size 0x200000000 equals the /memory node, as devicetree.py requires, and [payload.adt] owned_memory_size 0x100000000 makes DarwinBoot allocate a 4 GiB window. The window needs one contiguous free run of that size in the firmware's memory map; the loader draws NO WINDOW with the largest free run when there is none.",
   "The new preflight runs only in the firmware job and edits only DarwinBoot.c; the payload, the boot image packing and the kernel cache key are otherwise unchanged.",
   "build-uefi run 48197790038 (lmipro at 05b9688) built the firmware volume and the boot image with the declared DRAM range, the 4 GiB window and the entry probe. Unpacked offline, the image's ADT carries dram-base 0x80000000, dram-size 0x200000000 and darwinboot-memory-size 0x100000000, and its kernel.macho carries the probe: the entry and MMU-site branches and the panic branches into the padding.",
+  "[kernel] archives replaces the ARM64 profile's list with the same eight entries plus the two board recipes, so the kernel link force-loads the PMGR archive. The change under configs/ and scripts/ changes the kernel cache key of build-uefi, so the next run builds the kernel again. The payload gains the boot-arg sheng-pmgr=2; panic_screen, the DRAM values and the window are unchanged.",
+  "package/ShengPlatformPower.cpp is compiled into a kernel archive and is not a payload file; the power area records it.",
 ]
 completion = [
   "Kernel and prelink succeed, the payload contains every declared input, and the boot image matches the bootloader format and size limit.",
@@ -464,6 +484,7 @@ findings = [
   "First handset boots, 2026-12-08: the loader hand-off is visible as a green band across the top 1/16 of the panel and the kernel's progress is not, because the image carried no entry probe. dts/lmipro.dts changed only in the /memory node and its comments. The next image carries the probe (panic_screen) and its firmware draws the hand-off facts below the bands.",
   "From the next firmware on, the hand-off facts (ENTRY, RANGE, SCTLR, TCR, VIDEO) are drawn a quarter of the way down the panel, below the colour bands; scripts/loader-handoff.py is the only change under scripts/.",
   "Second handset boot, 2026-12-09 (run 48197790038): with the probe installed, the panel shows the loader's green band, the kernel's blue band (the kernel entry ran) and the kernel panic screen: the panic string with file and line, seven backtrace frames and the page counts. The magenta band of the MMU stage lies where the panic screen draws and was not told apart. scripts/ and package/ are unchanged by this record.",
+  "The stand-in's failure panic on sheng-pmgr=2 now prints its observations (package/ShengPlatformPower.cpp): stage, status, sizes, provider, nub, binding, reads, instance counts, attached and registered, because the handset has no debugger to read sheng_pmgr_observation from. scripts/build-lmipro-platform-power.py writes build-report.json with the reference it used and whether the contract audit ran.",
 ]
 completion = [
   "Every claimed milestone has a reproducible command, a matching revision and an accessible result.",

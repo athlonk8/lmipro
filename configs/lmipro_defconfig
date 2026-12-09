@@ -16,6 +16,12 @@
 
 CONFIG_XNU_DT_PANIC_REGION=y
 
-# PMGR needs the two-stage reference build (flag-off candidate -> audit ->
-# rebuild); without overlay/diagnostics it cannot produce its archive.
-# CONFIG_XNU_SHENG_PMGR is not set
+# The original PMGR stand-in. With this on, bsd_init calls lmipro_pmgr_run()
+# (patches/xnu/lmipro-platform-pmgr.patch), which publishes the original ApplePMGR
+# nub when the boot-arg sheng-pmgr=2 is present. Without a PMGR service the
+# unchanged AMFI panics on this handset at ConfigurationSettings.cpp:235 with
+# "AMFI: No PMGR?" (run 48197790038). The archive is built by
+# scripts/build-lmipro-platform-power.py, named in board.toml [kernel] archives;
+# the flag alone does not link it. Requires CONFIG_XNU_SOURCE_CORECRYPTO14 (arch
+# fragment), as build-xnu-4k-baseline.sh checks.
+CONFIG_XNU_SHENG_PMGR=y

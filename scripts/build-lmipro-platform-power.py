@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Build the opt-in, guarded sheng original-PMGR integration instrument."""
+"""Build the opt-in, guarded sheng original-PMGR integration instrument.
+
+It is build-sheng-platform-power.py of UniXNU-sheng with these changes. The source is the board
+kit's copy of ShengPlatformPower.cpp. With a reference kernel (the flag-off candidate of the
+two-stage build, or the previous prelinked kernel of this build directory) the contract audit
+runs on it and the two inherited AON slots are read from it; without one, as on a fresh tree,
+the bridge is built from the audited constants and the checks wait for the shipped kernel.
+"""
 import hashlib
 import os
 import json
@@ -28,9 +35,40 @@ def require(value, message):
         raise SystemExit(message)
 
 
-reference = ROOT / 'build/pmgr-reference/lmipro-reference.macho'
-require(reference.is_file() and reference.with_suffix('.json').is_file(), 'Fresh lmipro reference candidate and JSON required')
-print(run(['python3', ROOT / 'scripts/audit-amfi-pmgr-contract.py', '--candidate', reference], text=True), end='')
+# The reference is the prelinked kernel the contract audit runs on and the one the two
+# inherited AON slots are read from: the flag-off candidate where the two-stage build left
+# it, else the previous prelinked kernel of this build directory (the alioth rule).
+references = [ROOT / 'build/pmgr-reference/lmipro-reference.macho', ROOT.parent / 'kernel/kernel.macho']
+reference = next((path for path in references if path.is_file() and path.with_suffix('.json').is_file()), None)
+ORIGINAL_KERNELCACHE_SHA256 = 'f18b4df865405f2a287b84977d7aca745e056d656d9fc9df1662970ce2969de7'
+# Slots 320 (read) and 321 (write) of the base provider table at 0xfffffff005ce26d8. The audit
+# requires exactly these two addresses of every candidate built from this OS profile's
+# kernelcache, so they do not depend on which kernel is the reference.
+AON_SLOTS = {320: 0xfffffff004a20fbc, 321: 0xfffffff004a20fc4}
+if reference is None:
+    # A fresh tree has no earlier kernel, and the cloud workflow of this board builds the
+    # kernel once from an empty checkout, so this is the normal case there. The bridge is
+    # built from the two audited constants. The native-slot check below and the contract
+    # audit are then made on the shipped kernel, after the prelink: the candidate side of
+    # audit-amfi-pmgr-contract.py and the provider table, against kernel.macho itself.
+    print('PMGR bridge: no reference kernel on this tree; inherited AON slots from the audited contract')
+else:
+    # The audit reads the original kernelcache from .cache/firmware; take it from the IPSW
+    # cache of the driver. The cache sits at out/ipsw/<build>/, but how many directories
+    # separate it from the tree depends on the layout, so walk up to out/ instead of
+    # assuming a depth.
+    original = ROOT / '.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed'
+    if original.is_symlink():
+        original.unlink()
+    if not original.exists():
+        cache_roots = [parent for parent in ROOT.parents if (parent / 'ipsw').is_dir()]
+        require(cache_roots, 'The original kernelcache is not in the IPSW cache; run "unixnu ipsw fetch"')
+        cached = [path for path in cache_roots[0].glob('ipsw/*/kernelcache.decompressed')
+                  if hashlib.sha256(path.read_bytes()).hexdigest() == ORIGINAL_KERNELCACHE_SHA256]
+        require(cached, 'The original kernelcache is not in the IPSW cache; run "unixnu ipsw fetch"')
+        original.parent.mkdir(parents=True, exist_ok=True)
+        original.symlink_to(cached[0])
+    print(run(['python3', ROOT / 'scripts/audit-amfi-pmgr-contract.py', '--candidate', reference], text=True), end='')
 header = '''// Generated exact storage/slot ABI; private fields stay opaque.
 #pragma once
 #include <IOKit/IOPMGR.h>
@@ -95,13 +133,13 @@ for segment in info['segments']:
                     relocations[section['va'] + offset] = symbols[bits & 0xffffff][0]
 entries = [relocations.get(vtable + 16 + i * 8) for i in range(340)]
 require(all(entries) and vtable + 16 + 340 * 8 not in relocations, 'Exact 340-entry provider table')
-candidate = reference.read_bytes()
-meta = macho(candidate)
-native_names = {n: va for va, names in exports(candidate, meta).items() for n in names}
+if reference is not None:
+    candidate = reference.read_bytes()
+    meta = macho(candidate)
+    native_names = {n: va for va, names in exports(candidate, meta).items() for n in names}
 
-
-def ptr(va):
-    return struct.unpack_from('<Q', candidate, backed_offset(meta['segments'], va, 8, len(candidate)))[0]
+    def ptr(va):
+        return struct.unpack_from('<Q', candidate, backed_offset(meta['segments'], va, 8, len(candidate)))[0]
 
 
 bindings = {'__ZN9ApplePMGRC2EPK11OSMetaClass': 0xfffffff0049f003c,
@@ -112,10 +150,15 @@ for slot, name in enumerate(entries):
         require('18ShengPlatformPower' in name, f'Own guard/lifecycle required at slot {slot}')
     elif slot in (320, 321):
         require('9ApplePMGR' in name, 'Only actual original AON implementations inherited')
-        bindings[name] = ptr(0xfffffff005ce26d8 + slot * 8)
-    else:
+        if reference is not None:
+            require(ptr(0xfffffff005ce26d8 + slot * 8) == AON_SLOTS[slot],
+                    f'Inherited AON slot {slot} differs from the audited contract')
+        bindings[name] = AON_SLOTS[slot]
+    elif reference is not None:
         require(native_names.get(name) == ptr(native_names['__ZTV6IOPMGR'] + 16 + slot * 8),
                 f'Native IOPMGR/IOService entry differs at {slot}')
+# Without a reference the native slots are not checked here. The shipped kernel is: there the
+# provider table has to hold, at every native slot, the entry of the kernel's own IOPMGR table.
 undefined = {n for n, _, k in symbols if k == 1 and 'ApplePMGR' in n}
 require(undefined == set(bindings), 'All and only audited original base imports')
 bindings.update({'_sheng_original_pmgr_nub_create': 0xfffffff004a22568,
@@ -142,8 +185,12 @@ run(['xcrun', 'ar', 'rcs', archive, late, OUT / 'original-bindings.o'])
 report = {'source_sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
           'archive_sha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
           'bindings': {name: hex(va) for name, va in bindings.items()}, 'virtual_entries': 340,
+          'reference': str(reference) if reference else None,
+          'contract_audit': 'run on the reference' if reference else 'not run: no reference kernel on this tree',
           'mode': 'opt-in lifecycle/publication/refusal instrument; not a functional power backend',
           'runtime_qualified': False, 'original_executable_modified': False}
 (OUT / 'build-report.json').write_text(json.dumps(report, indent=2) + '\n')
-print('PASS: ordinary ARM64/iOS17 build; exact native and original bindings; unimplemented power slots stop')
+print('PASS: ordinary ARM64/iOS17 build; exact original bindings; unimplemented power slots stop' +
+      ('; native bindings and contract checked on the reference' if reference else
+       '; native bindings are to be checked on the shipped kernel'))
 

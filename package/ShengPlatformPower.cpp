@@ -190,10 +190,23 @@ extern "C" void lmipro_pmgr_run(void)
       panic("LMIPRO PMGR LIFECYCLE FAILED: ABI or cleanup invariant gate");
     panic("LMIPRO PMGR LIFECYCLE FAILED: unexpected stage");
   }
+  // The handset has no debugger or console, so the panic screen is the only reader of
+  // the observations: print them in the documented order.
   if (mode == 2 && (sheng_pmgr_observation[0] != 5 ||
                    sheng_pmgr_observation[1] != 0 || !sizes || !binding || !reads ||
                    sheng_pmgr_observation[13] != 1 || sheng_pmgr_observation[14] != 2)) {
-    panic("LMIPRO PMGR PUBLICATION FAILED: check sheng_pmgr_observation");
+    panic("LMIPRO PMGR PUBLICATION FAILED\n"
+          "stage=%llu status=%llx parent=%llx own=%llx\n"
+          "provider=%llx nub=%llx bound=%llx read=%llx after=%llx\n"
+          "own=%llx/%llx nub=%llx/%llx attached=%llx registered=%llx",
+          (unsigned long long)sheng_pmgr_observation[0], (unsigned long long)sheng_pmgr_observation[1],
+          (unsigned long long)sheng_pmgr_observation[2], (unsigned long long)sheng_pmgr_observation[3],
+          (unsigned long long)sheng_pmgr_observation[4], (unsigned long long)sheng_pmgr_observation[5],
+          (unsigned long long)sheng_pmgr_observation[6], (unsigned long long)sheng_pmgr_observation[7],
+          (unsigned long long)sheng_pmgr_observation[8], (unsigned long long)sheng_pmgr_observation[9],
+          (unsigned long long)sheng_pmgr_observation[10], (unsigned long long)sheng_pmgr_observation[11],
+          (unsigned long long)sheng_pmgr_observation[12], (unsigned long long)sheng_pmgr_observation[13],
+          (unsigned long long)sheng_pmgr_observation[14]);
   }
 }
 
