@@ -112,16 +112,16 @@ title = "Redmi K30 Pro"
 # (CONFIG_XNU_SHENG_PMGR). Without it the unchanged AMFI stops the boot on this
 # handset with "AMFI: No PMGR?" (ConfigurationSettings.cpp:235, run 48197790038).
 # The stand-in publishes the service AMFI waits for and nothing more: every
-# power operation it is asked for panics with its slot number.
+# power operation it is asked for panics with its slot number. With it the boot
+# of run 48234107913 went on to the root device wait, where the kernel stopped
+# with "Failed to mount root device": the board has no storage driver yet.
 #
-# lmipro-ufs-handoff=1 is a one-boot observation (remove it after its reading):
-# lmipro_ufs_handoff_probe() then reads the GCC UFS clock branches, the UFS host
+# lmipro-ufs-handoff=1 is not passed: it is a one-boot observation. With it
+# lmipro_ufs_handoff_probe() reads the GCC UFS clock branches, the UFS host
 # controller and the SMMU registers of streams 0x0e0 and 0x4e0, writes nothing,
-# and panics with the readings before IOKit starts. Without the argument it
-# returns at once and the boot goes on to the root device wait, where the kernel
-# of run 48234107913 stopped with "Failed to mount root device": the board has
-# no storage driver yet.
-kernel_args = ["-v", "serial=3", "boot-progress=2", "sheng-pmgr=2", "lmipro-ufs-handoff=1"]
+# and panics with the readings before IOKit starts. Its reading of 2026-12-09 is
+# in porting.toml (storage area).
+kernel_args = ["-v", "serial=3", "boot-progress=2", "sheng-pmgr=2"]
 # XNU reads its DRAM range from /chosen/dram-size, which the generator derives
 # from the /memory node of dts/lmipro.dts and refuses to see disagree with this.
 dram_size = "0x200000000"

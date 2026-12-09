@@ -20,8 +20,10 @@ declared, entry probe installed) ran XNU from its entry to `bsd_init`, where the
 unchanged AMFI stopped it with `AMFI: No PMGR?`. The third adds the original PMGR
 stand-in (`CONFIG_XNU_SHENG_PMGR`, boot-arg `sheng-pmgr=2`): AMFI passed and the
 kernel went on to the root device wait, where iOS panics with
-`Failed to mount root device`, because the board has no storage driver yet. The DRAM
-range in `dts/lmipro.dts` is declared from inference, not read from the handset; the
+`Failed to mount root device`, because the board has no storage driver yet. One
+observation boot read the UFS handoff: the bootloader leaves the host controller
+clocked and enabled, and the SMMU has no mapping for its two streams. The DRAM range
+in `dts/lmipro.dts` is declared from inference, not read from the handset; the
 userdata geometry is still unread. `porting.toml` carries the per-area record.
 
 ## Inputs
