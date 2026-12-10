@@ -125,11 +125,13 @@ title = "Redmi K30 Pro"
 # of run 48234107913 went on to the root device wait, where the kernel stopped
 # with "Failed to mount root device": the board has no storage driver yet.
 #
-# lmipro-ufs-handoff=1 is not passed: it is a one-boot observation. With it
-# lmipro_ufs_handoff_probe() reads the GCC UFS clock branches, the UFS host
-# controller and the SMMU registers of streams 0x0e0 and 0x4e0, writes nothing,
-# and panics with the readings before IOKit starts. Its reading of 2026-12-09 is
-# in porting.toml (storage area).
+# lmipro-ufs-handoff=1 is passed on this branch only, for the observation image:
+# with it lmipro_ufs_handoff_probe() reads the GCC UFS clock branches, the UFS
+# host controller and the SMMU (its identification registers, the valid
+# stream-match groups and the two top context banks), writes nothing, and panics
+# with the readings before IOKit starts. The driver's probe never runs in that
+# image; it runs in the image that does not pass this argument. The reading of
+# 2026-12-09 with the shorter report is in porting.toml (storage area).
 #
 # native-ufs-stream=0xe0 names the first of the two streams SM8250 routes the UFS host
 # through; the other is 0x4e0. Only one is passed: with two the driver requires the
@@ -141,7 +143,7 @@ title = "Redmi K30 Pro"
 # userdata partition, and panics with the userdata first and last LBA. It issues no
 # write to the storage. It does change controller and SMMU registers, which last for
 # this boot only.
-kernel_args = ["-v", "serial=3", "boot-progress=2", "sheng-pmgr=2", "native-ufs-stream=0xe0", "native-ufs-probe=10"]
+kernel_args = ["-v", "serial=3", "boot-progress=2", "sheng-pmgr=2", "native-ufs-stream=0xe0", "native-ufs-probe=10", "lmipro-ufs-handoff=1"]
 # XNU reads its DRAM range from /chosen/dram-size, which the generator derives
 # from the /memory node of dts/lmipro.dts and refuses to see disagree with this.
 dram_size = "0x200000000"
