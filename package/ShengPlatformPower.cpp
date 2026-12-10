@@ -64,10 +64,23 @@ static const OSMetaClass *lookup(const char *text)
   return meta;
 }
 
-extern "C" void sheng_pmgr_run(void)
+// The boot argument of the PMGR stand-in. The payload step accepts a native UFS root boot
+// only when the command line carries pmgr=2 (scripts/unixnu/payload.py, check_native_root),
+// so that is the name this board passes. sheng-pmgr, the name of the reference board, is
+// read as well; a line that carries both takes pmgr.
+static unsigned pmgr_mode(void)
 {
   unsigned mode = 0;
-  if (!PE_parse_boot_argn("sheng-pmgr", &mode, sizeof(mode)) || !mode) return;
+  if (PE_parse_boot_argn("pmgr", &mode, sizeof(mode)) && mode) return mode;
+  mode = 0;
+  if (!PE_parse_boot_argn("sheng-pmgr", &mode, sizeof(mode))) mode = 0;
+  return mode;
+}
+
+extern "C" void sheng_pmgr_run(void)
+{
+  const unsigned mode = pmgr_mode();
+  if (!mode) return;
   sheng_pmgr_observation[15] = mode;
   sheng_pmgr_observation[1] = static_cast<uint32_t>(kIOReturnError);
   if (mode > 3 || sheng_pmgr_observation[0]) { sheng_pmgr_checkpoint(); return; }
@@ -162,8 +175,8 @@ extern "C" void sheng_pmgr_run(void)
 // Mode 1 proves an unpublished lifecycle and stops before AMFI initialization.
 extern "C" void lmipro_pmgr_run(void)
 {
-  unsigned mode = 0;
-  if (!PE_parse_boot_argn("sheng-pmgr", &mode, sizeof(mode)) || !mode) return;
+  const unsigned mode = pmgr_mode();
+  if (!mode) return;
   sheng_pmgr_run();
   const bool sizes = sheng_pmgr_observation[2] == 0x4b8a8 &&
                      sheng_pmgr_observation[3] == 0x4b8a8;

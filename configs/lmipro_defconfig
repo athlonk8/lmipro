@@ -12,10 +12,9 @@
 # No board driver is settled yet. Each entry below turns on only when its component
 # is selected in board.toml and its hardware input exists (see porting.toml).
 # The UFS host controller the bootloader leaves clocked and enabled, taken over by the
-# ShengUfs driver (the NativeUfs-alioth fork pinned in feeds.toml). scripts/
-# build-lmipro-sheng-ufs.py recompiles that driver as a probe-only transport, so it
-# publishes no media whatever the kernel arguments say; native-ufs-probe selects one of
-# its probes and reports it as a panic text.
+# ShengUfs driver (the NativeUfs-alioth fork pinned in feeds.toml). With
+# native-ufs-root=1 the driver publishes the root image in userdata as two read-only
+# block devices.
 CONFIG_XNU_NATIVE_UFS=y
 # CONFIG_XNU_NATIVE_ADRENO is not set
 
@@ -23,10 +22,63 @@ CONFIG_XNU_DT_PANIC_REGION=y
 
 # The original PMGR stand-in. With this on, bsd_init calls lmipro_pmgr_run()
 # (patches/xnu/lmipro-platform-pmgr.patch), which publishes the original ApplePMGR
-# nub when the boot-arg sheng-pmgr=2 is present. Without a PMGR service the
+# nub when the boot-arg pmgr=2 is present. Without a PMGR service the
 # unchanged AMFI panics on this handset at ConfigurationSettings.cpp:235 with
 # "AMFI: No PMGR?" (run 48197790038). The archive is built by
 # scripts/build-lmipro-platform-power.py, named in board.toml [kernel] archives;
 # the flag alone does not link it. Requires CONFIG_XNU_SOURCE_CORECRYPTO14 (arch
 # fragment), as build-xnu-4k-baseline.sh checks.
 CONFIG_XNU_SHENG_PMGR=y
+
+# The root stage. Each switch is checked by scripts/build-xnu-4k-baseline.sh, and
+# the order is fixed: AUDIT needs PROBE, TRUST needs AUDIT and NATIVE_VIRTIO_BLOCK,
+# CACHE_MOUNT needs TRUST, CACHE_STARTUP needs CACHE_MOUNT, BOOT_MANIFEST needs
+# CACHE_STARTUP, and UNION_SYSTEMOS needs CACHE_STARTUP with CRYPTEX_FILES off.
+#
+# The verified root: the archive that carries the owner key, the signed hash
+# tables of both root images and the crypto bridge. The UFS driver verifies every
+# block of a root window against it and publishes nothing without a matching
+# policy. The archive is built in the tree by scripts/build-lmipro-owner-root.py.
+CONFIG_XNU_VERIFIED_ROOT_PROBE=y
+CONFIG_XNU_VERIFIED_ROOT_ARCHIVE="{tree}/build/verified-root-os-xnu-bundle/libVerifiedRootProbe.a"
+# Root authentication. After the root is mounted, bsd_init.c asks APFS whether the
+# volume is sealed (FSIOC_KERNEL_ROOTAUTH). APFS answers through the Secure Enclave,
+# which SM8250 has no equivalent of, so the ioctl fails and the unchanged kernel
+# panics at "rootvp not authenticated after mounting". With AUDIT the kernel asks
+# the block transport instead whether the root device is one whose every block was
+# verified; with TRUST that answer is the decision. The transport is
+# VirtioMmioBlock: this board's DTS has no virtio node, so its driver never probes
+# and it stays a read-only authentication library. It exports
+# native_verified_block_root_authorized(), which reaches the UFS driver through
+# the weak native_ufs_block_authenticates(). Its archive is the verified bundle
+# the same board script builds; the kernel links that one by this name.
+CONFIG_XNU_OWNER_ROOT_AUDIT=y
+CONFIG_XNU_OWNER_ROOT_TRUST=y
+CONFIG_XNU_NATIVE_VIRTIO_BLOCK=y
+CONFIG_XNU_NATIVE_VIRTIO_BLOCK_ARCHIVE="{tree}/build/virtio-mmio-block-verified-bundle/libVirtioMmioBlock.a"
+# The chain userland needs before launchd's first instruction.
+# CACHE_MOUNT mounts the SystemOS volume read-only before init is loaded: the OS
+# image carries no dyld shared cache at all, Cryptex1,SystemOS carries it, and
+# without that volume dyld finds no cache and initproc dies after exec (measured
+# on the reference board of this OS profile). The kernel finds the volume by the
+# UUID board.toml [root] names, and panics "offline owner SystemOS mount failed"
+# unless the mounted volume is the authenticated one. With this on, userland
+# starts only from a root and a SystemOS volume that both passed verification.
+# UNION_SYSTEMOS mounts that volume over / as a union of the original kernel, so
+# the SystemOS files stand in the tree of the OS volume; without it the volume
+# goes to /private/preboot and dyld is pointed there by an environment variable.
+# CACHE_STARTUP selects that cache at startup instead, and clears the dyld flag
+# that demands an ignition ticket, which needs the Secure Enclave.
+# BOOT_MANIFEST publishes /chosen/boot-manifest-hash, a digest over both
+# authenticated volume envelopes.
+# CONFIG_XNU_OWNER_DATA_MOUNT (the writable Data volume from a seed) is not set
+# yet: the seed of this build chain gets a new volume UUID on every build and the
+# kernel compiles the UUID in, so the Data mount waits for a seed of a fixed UUID.
+CONFIG_XNU_OWNER_CACHE_MOUNT=y
+CONFIG_XNU_OWNER_CACHE_STARTUP=y
+CONFIG_XNU_OWNER_BOOT_MANIFEST=y
+CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+# Names the link still needs that no selected component defines; today the
+# boot_progress_poll the UFS driver imports. scripts/build-lmipro-link-stubs.py
+# archives the weak no-ops of package/LmiproLinkStubs.c.
+CONFIG_XNU_EXTRA_LD_ARCHIVES="{tree}/build/link-stubs/libLinkStubs.a"

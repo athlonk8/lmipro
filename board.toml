@@ -15,8 +15,10 @@ kit = "lmipro"
 # Storage, display, input, GPU and Wi-Fi components are selected only when their
 # board inputs and evidence exist; see porting.toml.
 # ShengUfs brings the UFS driver; VirtioMmioBlock and VerifiedRoot come with it as
-# dependencies.
-include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "ShengUfs"]
+# dependencies. VirtioMmioBlock is listed as well: the root audit of the kernel
+# calls its native_verified_block_root_authorized(), and its verified archive is
+# linked by name (CONFIG_XNU_NATIVE_VIRTIO_BLOCK_ARCHIVE in the defconfig).
+include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "ShengUfs", "VirtioMmioBlock"]
 
 [kernel]
 defconfig = "lmipro_defconfig"
@@ -28,11 +30,26 @@ config_fragments = ["arch:configs/common.config", "soc:configs/sm8250.config", "
 patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "device:patches/xnu/series-pmgr", "os:patches/xnu/series", "device:patches/xnu/series"]
 
 # A device list replaces the ARM64 profile's kernel.archives, so its eight entries are
-# repeated here in their order and the two board recipes follow them.
+# repeated here in their order and the board recipes follow them.
 # build-lmipro-platform-power.py builds the guarded original PMGR provider that
 # CONFIG_XNU_SHENG_PMGR makes bsd_init call; build-lmipro-ufs-handoff.py appends the
 # board's read-only UFS handoff observer to that archive. build-xnu-4k-baseline.sh
 # force-loads the one archive for both.
+#
+# The root stage. The component recipe compiles the UFS driver with its block device
+# classes. They import the original IOBlockStorageDevice and IOMedia symbols, which the
+# prelinked IOStorageFamily exports none of, so build-storage-bindings.py binds each name
+# to its recorded original address (scripts/data/native-storage-original-bindings.S) and
+# adds that object to the driver archive; it runs after the component recipes because of
+# that. The classes also import the verified root: the owner key, the signed hash tables
+# of both root images and the XNU crypto bridge. scripts/build-lmipro-owner-root.py makes
+# that chain in the tree on every build and then the verified VirtioMmioBlock bundle, which
+# answers the root authorization query of the kernel; the entry after it binds that bundle
+# the same way. The kernel links the two archives the defconfig names.
+# build-storage-bindings.py, its address table and build-owner-systemos-policy.py are
+# carried here unchanged from FFT-infra/UniXNU at 279ed14e (git blobs 9aa73fbd, 309ecd68
+# and 3768e4c2): the tool repository this board builds with does not carry them, and a
+# device script takes the place of a base script of the same name.
 archives = [
   "build-corecrypto-14.py",
   "build-corecrypto-14.py --namespace",
@@ -40,17 +57,18 @@ archives = [
   "component:ArmCpu",
   "component:SoftwareAES",
   "component:ShengUfs",
+  "build-storage-bindings.py --component NativeUfs --archive libShengUfs.a --directory build/sheng-ufs",
+  "component:VirtioMmioBlock",
+  "build-lmipro-owner-root.py",
+  "build-storage-bindings.py --component NativeVirtioBlock --archive libVirtioMmioBlock.a --directory build/virtio-mmio-block-verified-bundle --subset",
   "build-software-aes-bindings.py",
-  # The component recipe compiles the driver with its block device classes, which import
-  # IOStorageFamily symbols that nothing exports and a key and crypto table that only the
-  # owner root archive defines. This step replays the recipe's own command with
-  # -DNATIVE_UFS_PROBE_ONLY=1, so the kernel carries the driver's probes and cannot
-  # publish a root device.
-  "build-lmipro-sheng-ufs.py",
   "build-mockfs-fixture.py",
   "build-libpthread-kernel.py",
   "build-lmipro-platform-power.py",
   "build-lmipro-ufs-handoff.py",
+  # The names the link still needs that no selected component defines. The kernel links
+  # this archive through CONFIG_XNU_EXTRA_LD_ARCHIVES.
+  "build-lmipro-link-stubs.py",
 ]
 
 [device_tree]
@@ -64,6 +82,10 @@ include_dirs = ["soc:dts"]
 # partition-size:userdata 0x388B7FB000 to the sector. Read them again before any
 # userdata image is flashed on another handset: a geometry taken from another
 # phone would wipe the wrong range.
+# The root image is the SHNGROOT manifest in its first 1 MiB, then the unchanged
+# raw OS and Cryptex1,SystemOS disk images of the IPSW, 5797 MiB and 3150 MiB. The
+# UFS driver publishes each window as a read-only block device and verifies every
+# block of it against the owner policy of [root] before the block reaches the kernel.
 first_lba = 0x2C0000
 last_lba = 0x3B4B7FA
 lba_bytes = 4096
@@ -71,6 +93,21 @@ windows = [
   { name = "OS", component = "OS" },
   { name = "SystemOS", component = "Cryptex1,SystemOS" },
 ]
+
+# The root images of the OS profile: what the owner policies sign and the boot
+# manifest names. scripts/unixnu/kernel.py reads this table and exports
+# XNU_OWNER_ROOT_VOLUME_UUID (the OS volume) and XNU_OWNER_CACHE_VOLUME_UUID (the
+# SystemOS volume); build-xnu-4k-baseline.sh refuses the owner data header without
+# the latter while CONFIG_XNU_OWNER_CACHE_MOUNT is on. The volume UUIDs and the
+# digests of the raw disks are those of the unchanged 21H461 images; the defconfig
+# names the archives that carry their signed policies, and
+# scripts/build-lmipro-owner-root.py measures both images and checks these values
+# against them on every build.
+[root]
+os_volume_uuid = "04769D26-2CA0-4825-B443-E2E5F88300F2"
+os_image_sha256 = "e5634d04a8ac35f024845f583394e0a35deb26a04cb0c00286a8674e25a9a4f2"
+systemos_volume_uuid = "8846FE78-2910-4297-AF97-D59BB6F8FC16"
+systemos_image_sha256 = "b4908cde41d23e6bc05e6af51a2c9eeb00cf0f863a6a18b1600c96a3fd70414f"
 
 [firmware]
 # Mu-Silicium board package: yang232138/uefi-lmipro carries the lmi overlay
@@ -110,20 +147,27 @@ BUILDID_STRING = "lmipro-research"
 
 [payload]
 volume = "LMIPROESP"
-# boot is 128 MiB on this handset (single slot; from fastboot getvar
-# partition-size:boot = 0x8000000). 64 MiB matches the 64 MiB the firmware
-# reserves at 0x93200000 for the ramdisk: 3 MiB firmware volume + device
-# tree + FAT volume must fit if the image is flashed.
-size_mib = 86
+# The FAT payload volume. The root kernel carries the two signed hash tables of
+# the root images, 70 MiB, and is about 120 MiB; the Data seed the cloud build
+# adds when its userdata job ran is 32 MiB. 176 MiB holds both with the device
+# tree and the trust cache under the builder's 95% limit of 167 MiB. The
+# firmware reserves one window for the volume: 192 MiB at 0xB2000000 (uefi-lmi,
+# Platforms/Xiaomi/lmiPkg/Library/MemoryMapLib/MemoryMapLib.c). boot is 128 MiB
+# on this handset (single slot; from fastboot getvar partition-size:boot =
+# 0x8000000): the firmware volume and a volume of this size do not both fit
+# there, so the image is started with fastboot boot and is not flashed.
+size_mib = 176
 loader = "firmware"
 title = "Redmi K30 Pro"
-# sheng-pmgr=2 makes lmipro_pmgr_run() publish the original ApplePMGR nub
+# pmgr=2 makes lmipro_pmgr_run() publish the original ApplePMGR nub
 # (CONFIG_XNU_SHENG_PMGR). Without it the unchanged AMFI stops the boot on this
 # handset with "AMFI: No PMGR?" (ConfigurationSettings.cpp:235, run 48197790038).
 # The stand-in publishes the service AMFI waits for and nothing more: every
 # power operation it is asked for panics with its slot number. With it the boot
-# of run 48234107913 went on to the root device wait, where the kernel stopped
-# with "Failed to mount root device": the board has no storage driver yet.
+# of run 48234107913 went on to the root device wait.
+# The argument is named pmgr and not sheng-pmgr: the payload step accepts a
+# native UFS root boot only with pmgr=2 on the command line
+# (scripts/unixnu/payload.py, check_native_root). The stand-in reads both names.
 #
 # lmipro-ufs-handoff=1 is not passed: it is a one-boot observation. With it
 # lmipro_ufs_handoff_probe() reads the GCC UFS clock branches, the UFS host
@@ -135,13 +179,26 @@ title = "Redmi K30 Pro"
 # through; the other is 0x4e0. Only one is passed: with two the driver requires the
 # bootloader to have left a bypass context for both, and the observation of 2026-12-09
 # found no mapping for either. With one, the driver gives the stream a pass-through
-# context of its own.
-# native-ufs-probe=10 is the driver's check before anything is flashed: it takes the
-# controller over, reads the capacity, the GPT of LUN 0 and the first blocks of the
-# userdata partition, and panics with the userdata first and last LBA. It issues no
-# write to the storage. It does change controller and SMMU registers, which last for
-# this boot only.
-kernel_args = ["-v", "serial=3", "boot-progress=2", "sheng-pmgr=2", "native-ufs-stream=0xe0", "native-ufs-probe=10"]
+# context of its own. On the handset (2026-12-10) the route of the stream then read
+# 0x49, TRANSLATE to context bank 73, and the SMMU fault status stayed 0.
+#
+# native-ufs-root=1 is the root boot. The driver takes the controller over, reads
+# the SHNGROOT manifest at the start of userdata, verifies each window against the
+# owner policy its archive carries and publishes both windows as read-only block
+# devices; the kernel then mounts the OS volume [payload.adt] names and accepts
+# it as authenticated because every block was verified (CONFIG_XNU_OWNER_ROOT_TRUST).
+# Nothing is published when the manifest or a policy does not match.
+# native-ufs-probe, the read-only check that reported the partition geometry
+# (probe 10, run 48274419612), is not passed: it excludes the root boot.
+#
+# offline-apfs-load=1 makes the kernel load the prelinked APFS file system before
+# it looks for the root volume, as the reference boards of this OS profile do.
+# panic_on_crash_disabled=1 is an original XNU tunable: a daemon that dies does
+# not take the kernel down with a watchdog panic, which leaves a trace on the
+# panel during the first boots of userland.
+# boot-progress is not passed: the board links no boot progress layer
+# (CONFIG_XNU_BOOT_PROGRESS is off), so the argument would be dead.
+kernel_args = ["-v", "serial=3", "pmgr=2", "native-ufs-stream=0xe0", "native-ufs-root=1", "panic_on_crash_disabled=1", "offline-apfs-load=1"]
 # XNU reads its DRAM range from /chosen/dram-size, which the generator derives
 # from the /memory node of dts/lmipro.dts and refuses to see disagree with this.
 dram_size = "0x200000000"
