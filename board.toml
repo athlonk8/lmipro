@@ -58,12 +58,12 @@ source = "device:dts/lmipro.dts"
 include_dirs = ["soc:dts"]
 
 [userdata]
-# The android `userdata` GPT entry on UFS LUN 0. Both LBAs come from the handset GPT
-# (`sgdisk -p` on the block device, or the partition step of the dual-system guide).
-# On a 256 GB lmi (fastboot variant SM8 UFS) the length below equals
-# partition-size:userdata 0x388B7FB000 to the sector; first_lba still has to be
-# confirmed from the GPT before any userdata image is flashed, because a geometry
-# taken from another phone would wipe the wrong range.
+# The android `userdata` GPT entry on UFS LUN 0. Both LBAs were read from this
+# handset's GPT by the storage driver's probe (2026-12-10, run 48274419612):
+# userdata first=2c0000 last=3b4b7fa. The length equals fastboot's
+# partition-size:userdata 0x388B7FB000 to the sector. Read them again before any
+# userdata image is flashed on another handset: a geometry taken from another
+# phone would wipe the wrong range.
 first_lba = 0x2C0000
 last_lba = 0x3B4B7FA
 lba_bytes = 4096
