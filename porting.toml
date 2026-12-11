@@ -28,6 +28,7 @@ procedure = [
   "python unixnu status --json -D ../UniXNU-lmipro",
 ]
 findings = [
+  "R2 run 48737613852 built the packed seed and all 18 archives. Its final link lacked the optional loader-page release and cached UFS write hooks imported by RamBlock. The overlay adaptation retains the loader's seed pages and uses the pinned UFS driver's synchronous write interface.",
   "R2 selects RamBlock and builds its original storage bindings before the final kernel link. The defconfig enables the owner Data mount and pins the APFS volume UUID A9E7C0B2-1419-4BB8-A8E6-FEB86A283841 from run 48514649739.",
   "The SoC pin a6e7e36 is the first revision that carries native-smp-secondary.patch and native-smp-type-clusters.patch; the cluster-type properties in dts/lmipro.dts exist because the second patch derives processor sets from them.",
   "The ARM64 profile already selects ArmDTPlatform, ArmCpu, SoftwareAES and XnuPrelink and supplies kernel.archives, so the device file adds only DarwinBoot, the SoC pin and the board layers.",
