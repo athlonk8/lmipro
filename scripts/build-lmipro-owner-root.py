@@ -180,10 +180,12 @@ def check_report():
     out = ROOT / 'build'
     for component, member in MEMBERS.items():
         report = json.loads((out / POLICIES[component] / 'verification.json').read_text())
-        require(report['image_sha256'] == member['image'] and report['volume_uuid'] == member['volume'] and
-                report['blocks_verified'] == member['bytes'] // 4096 and report['real_c_signature_and_block_verification'] and
-                not report['original_image_modified'] and not report['host_media_writable'],
-                f'the {component} policy does not describe the unchanged original image')
+        # The block count is rounded up: the OS image ends with a block of 1536 bytes (1483785 blocks
+        # of 6077580800 bytes), the SystemOS image is a whole number of blocks.
+        expected = dict(image_sha256=member['image'], volume_uuid=member['volume'], blocks_verified=-(-member['bytes'] // 4096),
+                        real_c_signature_and_block_verification=True, original_image_modified=False, host_media_writable=False)
+        differ = [f'{key}: {report.get(key)!r} is not {value!r}' for key, value in expected.items() if report.get(key) != value]
+        require(not differ, f'the {component} policy does not describe the unchanged original image: ' + '; '.join(differ))
     inputs = json.loads((out / 'verified-root-os-xnu-bundle/inputs.json').read_text())
     require(inputs['policy_bundle'] and not inputs['negative_volume_uuid'] and not inputs['duplicate_os_policy'] and
             [record['image_bytes'] for record in inputs['policy_records']] == [m['bytes'] for m in MEMBERS.values()],

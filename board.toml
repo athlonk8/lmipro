@@ -66,9 +66,6 @@ archives = [
   "build-libpthread-kernel.py",
   "build-lmipro-platform-power.py",
   "build-lmipro-ufs-handoff.py",
-  # The names the link still needs that no selected component defines. The kernel links
-  # this archive through CONFIG_XNU_EXTRA_LD_ARCHIVES.
-  "build-lmipro-link-stubs.py",
 ]
 
 [device_tree]

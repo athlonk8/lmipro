@@ -78,7 +78,3 @@ CONFIG_XNU_OWNER_CACHE_MOUNT=y
 CONFIG_XNU_OWNER_CACHE_STARTUP=y
 CONFIG_XNU_OWNER_BOOT_MANIFEST=y
 CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
-# Names the link still needs that no selected component defines; today the
-# boot_progress_poll the UFS driver imports. scripts/build-lmipro-link-stubs.py
-# archives the weak no-ops of package/LmiproLinkStubs.c.
-CONFIG_XNU_EXTRA_LD_ARCHIVES="{tree}/build/link-stubs/libLinkStubs.a"
