@@ -58,8 +58,8 @@ def require(value, message):
         raise SystemExit(message)
 
 
-def run(command, cwd=None):
-    subprocess.run([str(part) for part in command], cwd=cwd, check=True)
+def run(command, cwd=None, env=None):
+    subprocess.run([str(part) for part in command], cwd=cwd, env=env, check=True)
 
 
 def sha256(path):
@@ -161,6 +161,20 @@ def openssl_prefix():
     return Path(subprocess.check_output([brew, '--prefix', 'openssl@3'], text=True).strip())
 
 
+def export_headers():
+    """Make the include directory the kernel's compile records name, which no step of this build makes.
+
+    The probe builder replays the command line of bsd_init.o.json and compiles with -Werror. XNU's
+    makedefs/MakeInc.def puts -I$(OBJROOT)/EXPORT_HDRS/<component> on the command line of the
+    kernel's C files, so that line names build/xnu/ios-obj/EXPORT_HDRS/libsa. The first kernel pass
+    leaves the record behind and no such directory (run 48681815929); build-xnu-4k-baseline.sh makes
+    the one under build/xnu/obj by hand, for the header export. clang then stops at the missing
+    directory. The three probe sources include XNU's own headers only, none of libsa, so an empty
+    directory is all the flag needs.
+    """
+    (ROOT / 'build/xnu/ios-obj/EXPORT_HDRS/libsa').mkdir(parents=True, exist_ok=True)
+
+
 def check_report():
     """Both policies describe exactly the unchanged images of the profile, and the bundle carries both."""
     out = ROOT / 'build'
@@ -198,17 +212,26 @@ def main():
     require(os.environ.get('UNIXNU_DEVICE'), 'UNIXNU_DEVICE does not name the device repository')
     repo, device = repository(), Path(os.environ['UNIXNU_DEVICE']).resolve()
     staged = stage(extract(repo, device), device / '.cache/firmware/target-volumes')
+    prefix = openssl_prefix()
+    # The kit signs and verifies with the openssl command of PATH as well as with the library
+    # it builds: give it the OpenSSL 3 of that library, where the prefix has the command. macOS
+    # itself puts LibreSSL there.
+    env = dict(os.environ)
+    if (prefix / 'bin/openssl').is_file():
+        env['PATH'] = os.pathsep.join([str(prefix / 'bin'), env.get('PATH', '')])
     run([sys.executable, ROOT / 'kits/VerifiedRoot/tests/check.py', '--output', 'build/verified-root-host',
-         '--openssl-prefix', openssl_prefix()], cwd=ROOT)
+         '--openssl-prefix', prefix], cwd=ROOT, env=env)
     # build-owner-os-policy.py accepts exactly one read-only attachment of the OS image.
     mount = staged['OS'].parent / 'os-mount'
     mount.mkdir(parents=True, exist_ok=True)
     detach(staged['OS'])
     run(['hdiutil', 'attach', '-readonly', '-nobrowse', '-owners', 'off', '-mountpoint', mount, staged['OS']])
     try:
-        run([sys.executable, ROOT / 'scripts/build-owner-os-policy.py'], cwd=ROOT)
-        run([sys.executable, ROOT / 'scripts/build-owner-systemos-policy.py'], cwd=ROOT)
-        run([sys.executable, ROOT / 'scripts/build-verified-root-probe.py', '--component', 'os', '--include-systemos'], cwd=ROOT)
+        run([sys.executable, ROOT / 'scripts/build-owner-os-policy.py'], cwd=ROOT, env=env)
+        run([sys.executable, ROOT / 'scripts/build-owner-systemos-policy.py'], cwd=ROOT, env=env)
+        export_headers()
+        run([sys.executable, ROOT / 'scripts/build-verified-root-probe.py', '--component', 'os', '--include-systemos'], cwd=ROOT,
+            env=env)
     finally:
         detach(staged['OS'])
     run([sys.executable, ROOT / 'scripts/build-arm-driver.py', 'VirtioMmioBlock', '--verified-root',

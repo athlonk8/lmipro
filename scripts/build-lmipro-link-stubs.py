@@ -20,6 +20,11 @@ out.mkdir(parents=True, exist_ok=True)
 obj = out / 'LmiproLinkStubs.o'
 record = json.loads((ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/bsd_init.o.json')
                     .read_text().strip().rstrip(','))
+# The record names build/xnu/ios-obj/EXPORT_HDRS/libsa among its include directories (XNU's
+# makedefs/MakeInc.def puts -I$(OBJROOT)/EXPORT_HDRS/<component> on every kernel compile line), and
+# nothing makes that directory on a new tree. This file includes nothing, so an empty one is all the
+# flag needs; without it clang stops under -Werror, as the probe builder of run 48681815929 did.
+(ROOT / 'build/xnu/ios-obj/EXPORT_HDRS/libsa').mkdir(parents=True, exist_ok=True)
 arguments, command, index = record['arguments'], [], 0
 while index < len(arguments):
     value = arguments[index]
