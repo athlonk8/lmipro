@@ -109,6 +109,7 @@ procedure = [
   "Add the firmware log exporter (QR code) from the log-capture guide before the first boot.",
 ]
 findings = [
+  "The temporary boot built from the R1 firmware and the 86 MiB read-only probe payload displays both handoff bands and the scripted UFS report on the handset.",
   "The public lmi overlay carries Platforms/Xiaomi/lmiPkg with lmi.dsc, lmi.fdf, MemoryMapLib and ConfigurationMapLib; board.toml uses that package name and its paths.",
   "The overlay's MemoryMapLib places UEFI FD at 0x9fc00000 (3 MiB) and Display Reserved at 0x9c000000 (36 MiB). uefi-lmipro now exists as that overlay and wires UniXNURamDiskDxe, UniXNUDxe, UniXNU and DarwinBoot before BdsDxe, but no firmware can build until Binaries/lmi is extracted.",
   "board.toml changed only in [kernel] patch_series (commit 2d3575a); [firmware] is untouched.",
@@ -165,6 +166,7 @@ procedure = [
   "python unixnu build kernel -D ../UniXNU-lmipro, then build the payload and inspect the generated ADT for eight cpu nodes and their cluster-type values.",
 ]
 findings = [
+  "The compact R1 configuration reaches launchd and runs early userspace processes on the existing SM8250 CPU and interrupt configuration.",
   "Without a cluster type the SoC topology patch maps a P core to cluster index one while MAX_CPU_CLUSTERS was one, and the parser writes past cluster_phys_to_logical on the stack.",
   "native-smp-secondary.patch is required because the reset vector otherwise masks MPIDR with 0xFF, which selects Aff0 = 0 for every kona core and hands every secondary the boot CPU's reset data.",
   "Read on the handset without root: /proc/cpuinfo reports cpu0-3 as Qualcomm 0x805 (Kryo 585 Silver) and cpu4-7 as ARM 0xd0d (Cortex-A77), which matches the cluster-type properties in dts/lmipro.dts.",
@@ -207,6 +209,7 @@ procedure = [
   "Dump /proc/device-tree/memory and /proc/device-tree/reserved-memory on the handset (or from a UEFI dump) and fill the two reg values.",
 ]
 findings = [
+  "The compact R1 expanded image is 133169624 bytes and boots into userspace. R2 keeps a 124 MiB payload and supplies the 3 GiB logical Data seed as packed extents for NativeRamBlock.",
   "Until the first handset boot the memory node had a zero size, the guide's REQUIRED placeholder: the device tree compiled but the ADT described no DRAM.",
   "The historical lmi map covers 0x80000000-0xa0000000 for the firmware and lists the four reserved regions now in the board DTS; it says nothing about the rest of the DRAM, so the bank size stays REQUIRED.",
   "board.toml changed only in [kernel] patch_series (commit 2d3575a); the memory inputs are untouched.",
@@ -244,7 +247,7 @@ evidence = [
 [[area]]
 id = "storage"
 status = "planned"
-components = ["ShengUfs", "VirtioMmioBlock", "VerifiedRoot"]
+components = ["ShengUfs", "VirtioMmioBlock", "VerifiedRoot", "RamBlock"]
 paths = ["board.toml", "dts/**", "configs/**", "drivers/**", "scripts/**"]
 inputs = [
   "UFS host controller at 0x1d84000 and PHY at 0x1d87000 from the shared dtsi; QUPv3 wrapper 0 at 0x9c0000 for the serial engines.",
@@ -429,6 +432,7 @@ procedure = [
   "Build the Sm8250Platform kit (A650Gmu) and its host tests from the SoC repository, then select a GPU component once the A650 path exists in the catalog.",
 ]
 findings = [
+  "The handset renders the compact R1 panic text using the boot framebuffer. GUI and accelerated graphics validation remain pending.",
   "The catalog GPU component is Adreno740 for SM8550; SM8250 instead ships the A650 GMU cold-start kit, so the GPU path here is SoC and board work, not a catalog selection.",
   "dts/lmipro.dts changed only in the /memory node and its comments; the GPU nodes are untouched.",
   "scripts/loader-handoff.py is the only change under scripts/; this repository has no GPU code for it to affect.",
@@ -539,6 +543,7 @@ procedure = [
   "Add board PMIC, battery and RPMh services in package/ once their inputs exist, then record each vote and reading.",
 ]
 findings = [
+  "With pmgr=2, the compact R1 boot reaches the userspace tzinit task after the AMFI startup check.",
   "No PMIC interaction is implemented; the power path is limited to the shared software crypto choice.",
   "dts/lmipro.dts changed only in the /memory node and its comments; the power nodes are untouched.",
   "scripts/loader-handoff.py is the only change under scripts/; this repository has no power code for it to affect.",
