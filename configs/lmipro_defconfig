@@ -78,3 +78,9 @@ CONFIG_XNU_OWNER_CACHE_MOUNT=y
 CONFIG_XNU_OWNER_CACHE_STARTUP=y
 CONFIG_XNU_OWNER_BOOT_MANIFEST=y
 CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+# The one name the link still needs that no selected component defines: boot_progress_poll,
+# which the UFS driver imports weakly and calls behind a test of its address. A weak import
+# still has to resolve in a static kernel link (run 48719996874). scripts/build-lmipro-link-stubs.py
+# archives the weak no-op of package/LmiproLinkStubs.c; it is force-loaded so that nothing
+# depends on whether the linker searches an archive for a weak import.
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/link-stubs/libLinkStubs.a"
