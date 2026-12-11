@@ -71,13 +71,15 @@ CONFIG_XNU_NATIVE_VIRTIO_BLOCK_ARCHIVE="{tree}/build/virtio-mmio-block-verified-
 # that demands an ignition ticket, which needs the Secure Enclave.
 # BOOT_MANIFEST publishes /chosen/boot-manifest-hash, a digest over both
 # authenticated volume envelopes.
-# CONFIG_XNU_OWNER_DATA_MOUNT (the writable Data volume from a seed) is not set
-# yet: the seed of this build chain gets a new volume UUID on every build and the
-# kernel compiles the UUID in, so the Data mount waits for a seed of a fixed UUID.
 CONFIG_XNU_OWNER_CACHE_MOUNT=y
 CONFIG_XNU_OWNER_CACHE_STARTUP=y
 CONFIG_XNU_OWNER_BOOT_MANIFEST=y
 CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+# Mount the seed from build-uefi run 48514649739 as writable /private/var.
+# NativeRamBlock publishes the APFS seed as IOKit media for the volume match.
+CONFIG_XNU_OWNER_DATA_MOUNT=y
+CONFIG_XNU_OWNER_DATA_VOLUME_UUID="A9E7C0B2-1419-4BB8-A8E6-FEB86A283841"
+CONFIG_XNU_NATIVE_RAM_BLOCK=y
 # The one name the link still needs that no selected component defines: boot_progress_poll,
 # which the UFS driver imports weakly and calls behind a test of its address. A weak import
 # still has to resolve in a static kernel link (run 48719996874). scripts/build-lmipro-link-stubs.py

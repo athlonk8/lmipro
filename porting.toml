@@ -4,7 +4,7 @@ schema_version = 1
 name = "lmipro"
 soc = "SM8250"
 os_profile = "ipados-17.7.11-21H461"
-summary = "Xiaomi Redmi K30 Pro / K30 Pro Zoom Edition (lmi / lmipro, SM8250). Structure and shared support are in place, and a firmware volume and a boot image with a payload build on GitHub runners. An 8 GB / 256 GB lmi handset, unlocked and without root, accepted the images of three runs for temporary boots. XNU runs from its entry through bsd_init: the second image stopped at \"AMFI: No PMGR?\", the third, with the board's original PMGR stand-in, passed AMFI and stopped where iOS panics after the root device wait, \"Failed to mount root device\", because the board has no storage driver. The DRAM range is inferred from a sibling board, not read. An observation boot read the UFS handoff: the bootloader leaves the host controller clocked and enabled, and the SMMU has no mapping for its two streams. The storage stage selects ShengUfs from the NativeUfs-alioth fork as a probe-only transport, so the kernel can read the GPT and cannot publish a root yet. On the handset the storage driver reads the UFS: the capacity, the GPT of LUN 0 and the first blocks of the userdata partition, whose first and last LBA equal the values board.toml carries. The root stage is configured next and checked without a toolchain only: the driver is linked with its block device classes and its IOStorageFamily bindings, the owner-signed policies and the verified root archive are built in the tree on every build, the kernel mounts the root volume from a root image in userdata, and the firmware reserves a 192 MiB window for the payload at 0xB2000000. The root image is built in the cloud and its windows hash to the digests of [root]; the first kernel stage compiled every object of the kernel, built the owner key and both policies with every block of both images verified, and stopped at a missing include directory and then at a block count the owner root wrapper rounded down; both are corrected, every archive entry passes, and the final link of the kernel stops at one name, the boot progress hook the UFS driver imports, which the link stub archive provides again. No kernel of this configuration has been linked, and nothing has been written to the handset."
+summary = "Redmi K30 Pro (lmi, SM8250), 8 GB RAM and 256 GB UFS. The handset boots Mu-Silicium and XNU. A UFS probe confirmed the userdata geometry and read back the SHNGROOT manifest after flashing the root image. The compact 124 MiB R1 payload reaches launchd and stops at tzinit with exit status 30. R2 adds a packed writable Data seed through NativeRamBlock. Its ability to boot past tzinit awaits hardware verification."
 
 [[area]]
 id = "configuration"
@@ -28,6 +28,7 @@ procedure = [
   "python unixnu status --json -D ../UniXNU-lmipro",
 ]
 findings = [
+  "R2 selects RamBlock and builds its original storage bindings before the final kernel link. The defconfig enables the owner Data mount and pins the APFS volume UUID A9E7C0B2-1419-4BB8-A8E6-FEB86A283841 from run 48514649739.",
   "The SoC pin a6e7e36 is the first revision that carries native-smp-secondary.patch and native-smp-type-clusters.patch; the cluster-type properties in dts/lmipro.dts exist because the second patch derives processor sets from them.",
   "The ARM64 profile already selects ArmDTPlatform, ArmCpu, SoftwareAES and XnuPrelink and supplies kernel.archives, so the device file adds only DarwinBoot, the SoC pin and the board layers.",
   "The OS series ends with zzz-boot-progress.patch, whose bsd_init.c hunk anchors on the XNU_SHENG_PMGR block that sheng-platform-power.patch adds; the sm8250 feed at a6e7e36 carries only the two SMP patches. Without that block the kernel step fails before compiling (patch failed: bsd/kern/bsd_init.c:773). The board now applies sheng-platform-power.patch from device:patches/xnu/series-pmgr before the OS series, and lmipro-platform-pmgr.patch replaces the block with the lmipro PMGR and UFS handoff calls after it. Replayed on bsd/kern/bsd_init.c at d8b80295: the original order fails at 773, the new order applies.",
@@ -258,6 +259,8 @@ procedure = [
   "Build the root image in the cloud (./unixnu build userdata), tell the owner, flash userdata-root.img to userdata with fastboot, then fastboot boot the root image and read where the boot stops. native-ufs-probe=11 reads the flashed image back without a root boot: the manifest and the GPT of each window.",
 ]
 findings = [
+  "R1 reached userspace and stopped when tzinit exited with status 30. R2 mounts a writable APFS Data volume from a packed RAM seed at /private/var. The OS and SystemOS windows on the existing userdata image supply the same verified root.",
+  "The lmi handset accepted all 18 Android sparse chunks of the 9382658048-byte root image. The temporary probe read SHNGROOT from userdata with manifest=0, windows=2 and match=1. The probe with the R1 firmware and the same smaller payload reported the same values.",
   "ShengUfs is the catalog storage component, but its board inputs in the catalog are sheng's (SM8550) and nothing about them has been verified on lmipro.",
   "Zero LBAs are deliberate: copying another phone's geometry would write the OS windows into the wrong range.",
   "board.toml changed only in [kernel] patch_series (commit 2d3575a); [userdata] is untouched.",
@@ -588,6 +591,8 @@ procedure = [
   "python unixnu bootimg -D ../UniXNU-lmipro --uefi ../uefi-lmipro --dtb <firmware.dtb>",
 ]
 findings = [
+  "R2 reuses the Data seed artifact from run 48514649739. The packed APFS seed grows to 3 GiB logical while retaining its UUID. It travels alongside the kernel on a 124 MiB FAT32 payload.",
+  "Run 48722074035 linked and packaged the R1 kernel. Its 176 MiB payload produced a black screen. The same firmware and DTB booted the 86 MiB read-only probe. Repacking the R1 payload as a clean 124 MiB FAT32 image retained all original files and reached userspace in fastboot boot.",
   "size_mib 192 is the guide's template value, not this handset's boot partition; flashing an oversized volume fails at the bootloader.",
   "The macOS build workflow (run 40607908733) built this device at the pinned sources: the kernel link and prelink succeeded and reported kernel.macho sha256 7007ffec6383e02f63c4cdb07202371a92bcc125232aac80292389f30e7e0f3e. No payload or boot image was produced.",
   "patches/xnu/series ends with lmipro-platform-sleep-hook.patch: it only defines arm64_platform_sleep_hook as NULL in osfmk/arm64/cpu.c so libArmCpu (5f37026) links; no sleep path calls it. The boot image format and the payload inputs are unchanged.",
@@ -631,6 +636,7 @@ next_action = [
   "Build the kernel and the payload of the root image (the root image itself is built: run 48514649739), record the kernel size, the payload volume and the boot image with their digests, and boot it on the handset with fastboot boot.",
 ]
 evidence = [
+  { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/48722074035", command = "fastboot boot boot.img (124 MiB payload derived from this run)", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "Temporary boot of compact R1, SHA-256 e43f5878c2c197dbaaf3fac6942e862ad393445eb4805d9da7297eee7be3a709. Fastboot returned OKAY. Phone showed both colour bands followed by the tzinit exit(30) message." },
   { kind = "host", reference = "https://github.com/yang232138/UniXNU/actions/runs/40607908733", command = "macOS build: device_repository=yang232138/lmipro, device_ref=main, defconfig=lmipro_defconfig, steps=kernel", revision = "1823680bc66ed1844b3473d8cec227b6a8a5ca45", result = "kernel step succeeded; prelink reported kernel.macho sha256 7007ffec6383e02f63c4cdb07202371a92bcc125232aac80292389f30e7e0f3e" },
   { kind = "host", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "build-uefi: device_repo=athlonk8/lmipro@5289cdf, unixnu_repo=yang232138/UniXNU@8542980d, mu_commit=e51cd877, skip_userdata=true, unique_chip_id=0x8011 (placeholder)", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "SILICIUM_UEFI.fd sha256 62ff50a1cb931b42a60b2ef69b1d6d161cbffdabd3e8e191c92981ddfa575ca7; kernel.macho sha256 56e05145ce59de5acdaab9012a208c59dc0a936c7a11191a4f2366e890d95264; payload.img 86 MiB sha256 59b6fafcd80932f6861f3da10d75af9d630894b32fc8a23544aa354170c65e1a; boot.img with payload sha256 1e2cb32540d1e2412e9ea035c52e93c490f3f18a2179eac16f4cfe4a541c82d0 (header v1, empty ramdisk, dtb bb52bbbf); no Data seed; hardware_tested false" },
   { kind = "device", reference = "https://github.com/athlonk8/uefi-lmi/actions/runs/46385436579", command = "fastboot boot boot-firmware-only-run46385436579.img (sha256 e55b4418ceb3e5e3dca57a44854470a1a030e7f1ae5aaefb5dcb6dff5571612e)", revision = "8542980d02b4d2cc5c32ee3542de1760b2562aac", result = "Sending OKAY; Booting FAILED (remote: Boot Command is not allowed in Lock State); the handset stayed in fastboot, nothing written" },
@@ -663,6 +669,7 @@ procedure = [
   "Integrate the firmware log exporter (QR code) from the log-capture guide, and photograph the panel for each bring-up stage.",
 ]
 findings = [
+  "On the compact 124 MiB R1 boot, the screen showed the firmware and kernel colour bands and userspace panic: boot task failure: tzinit - exited due to exit(30). The failure occurs after entry into userspace.",
   "First-boot evidence has to come from the firmware menu and the panel until a working text channel exists.",
   "First handset boots, 2026-12-08: the loader hand-off is visible as a green band across the top 1/16 of the panel and the kernel's progress is not, because the image carried no entry probe. dts/lmipro.dts changed only in the /memory node and its comments. The next image carries the probe (panic_screen) and its firmware draws the hand-off facts below the bands.",
   "From the next firmware on, the hand-off facts (ENTRY, RANGE, SCTLR, TCR, VIDEO) are drawn a quarter of the way down the panel, below the colour bands; scripts/loader-handoff.py is the only change under scripts/.",

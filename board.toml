@@ -18,7 +18,7 @@ kit = "lmipro"
 # dependencies. VirtioMmioBlock is listed as well: the root audit of the kernel
 # calls its native_verified_block_root_authorized(), and its verified archive is
 # linked by name (CONFIG_XNU_NATIVE_VIRTIO_BLOCK_ARCHIVE in the defconfig).
-include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "ShengUfs", "VirtioMmioBlock"]
+include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "ShengUfs", "VirtioMmioBlock", "RamBlock"]
 
 [kernel]
 defconfig = "lmipro_defconfig"
@@ -61,6 +61,8 @@ archives = [
   "component:VirtioMmioBlock",
   "build-lmipro-owner-root.py",
   "build-storage-bindings.py --component NativeVirtioBlock --archive libVirtioMmioBlock.a --directory build/virtio-mmio-block-verified-bundle --subset",
+  "component:RamBlock",
+  "build-storage-bindings.py --component NativeRamBlock --archive libRamBlock.a --directory build/ram-block --subset",
   "build-software-aes-bindings.py",
   "build-mockfs-fixture.py",
   "build-libpthread-kernel.py",
@@ -147,16 +149,10 @@ BUILDID_STRING = "lmipro-research"
 
 [payload]
 volume = "LMIPROESP"
-# The FAT payload volume. The root kernel carries the two signed hash tables of
-# the root images, 70 MiB, and is about 120 MiB; the Data seed the cloud build
-# adds when its userdata job ran is 32 MiB. 176 MiB holds both with the device
-# tree and the trust cache under the builder's 95% limit of 167 MiB. The
-# firmware reserves one window for the volume: 192 MiB at 0xB2000000 (uefi-lmi,
-# Platforms/Xiaomi/lmiPkg/Library/MemoryMapLib/MemoryMapLib.c). boot is 128 MiB
-# on this handset (single slot; from fastboot getvar partition-size:boot =
-# 0x8000000): the firmware volume and a volume of this size do not both fit
-# there, so the image is started with fastboot boot and is not flashed.
-size_mib = 176
+# The 124 MiB FAT volume plus the firmware keeps the expanded boot image below
+# 128 MiB, as in the R1 test that reached userspace. The packed Data seed fits
+# beside the root kernel, which carries both signed root hash tables.
+size_mib = 124
 loader = "firmware"
 title = "Redmi K30 Pro"
 # pmgr=2 makes lmipro_pmgr_run() publish the original ApplePMGR nub
@@ -214,6 +210,7 @@ dram_size = "0x200000000"
 panic_screen = true
 
 [payload.adt]
+packed_data_ramdisk = true
 # The platform seed is never stored in a repository: payload builds take it from
 # --unique-chip-id or UNIXNU_UNIQUE_CHIP_ID.
 # chip-id seeds the platform identity together with that seed; it matches the donor
